@@ -130,7 +130,8 @@ services:
       - dake
 
   minio:
-    image: pgsty/minio:RELEASE.2026-04-17T00-00-00Z
+    # MinIO 社区分支（pgsty/minio 2026-08 起更名 pgsty/silo；S3 API/磁盘格式/环境变量兼容面冻结）
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     restart: always
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?请在 .env 中设置 MINIO_ROOT_USER}
