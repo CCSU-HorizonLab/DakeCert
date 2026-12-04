@@ -97987,14 +97987,14 @@ COPY public.sys_attachment_group (id, group_name, group_code, url_expire, creato
 COPY public.sys_config (id, config_key, config_value, config_desc, creator, create_time, operator, update_time, is_deleted) FROM stdin;
 3	sys_web_name	达课 (Dake)-学生端	web 首页网站名称	admin	2023-02-21 22:01:24	admin	2026-04-10 10:25:22	f
 4	sys_avatar	Dake	系统 LOGO	admin	2023-02-21 22:01:53	admin	2026-04-10 10:27:15	f
-6	sys_admin_sub_title	Dake - Teaching & Exam Management Platform	admin 后台副标题	admin	2023-02-21 22:02:29	admin	2026-04-10 10:25:22	f
+6	sys_admin_sub_title	Dake - Engineering Education Accreditation Platform	admin 后台副标题	admin	2023-02-21 22:02:29	admin	2026-04-10 10:25:22	f
 12	sys_web_sub_title_two	演示考试、练习、刷题、在线学习等功能	web 网站首页副标题	admin	2023-02-21 23:03:19	admin	2023-02-21 23:03:19	f
 13	sys_web_copyright	湘ICP备17022515号	网站 Copyright	admin	2023-02-22 20:54:38	admin	2026-04-10 19:36:33	f
 15	sys_file_preview_url	http://127.0.0.1:8012/onlinePreview?url=	附件在线预览地址	admin	2023-06-27 22:36:38	admin	2023-06-27 22:36:38	f
 16	sys_web_show_banner	false		admin	2023-02-22 20:54:38	admin	2023-02-22 20:54:38	f
-5	sys_admin_main_title	达证通教学管理与在线考试平台	admin 后台主标题	admin	2023-02-21 22:02:16	admin	2026-11-10 21:59:46.74704	f
+5	sys_admin_main_title	达课 · 工程教育认证数智平台	admin 后台主标题	admin	2023-02-21 22:02:16	admin	2026-11-10 21:59:46.74704	f
 10	sys_web_main_title	达证通	web 网站首页主标题	admin	2023-02-21 23:02:27	admin	2026-11-10 21:59:46.74704	f
-11	sys_web_sub_title_one	达证通高校教学管理与在线考试平台	web 网站首页副标题	admin	2023-02-21 23:02:51	admin	2026-11-10 21:59:46.74704	f
+11	sys_web_sub_title_one	达课 · 工程教育认证数智平台	web 网站首页副标题	admin	2023-02-21 23:02:51	admin	2026-11-10 21:59:46.74704	f
 \.
 
 
