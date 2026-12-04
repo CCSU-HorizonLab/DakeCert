@@ -110199,6 +110199,7 @@ CREATE INDEX sys_user_idx_is_deleted ON public.sys_user USING btree (is_deleted)
 --
 
 CREATE INDEX sys_user_idx_name ON public.sys_user USING btree (name);
+CREATE INDEX sys_user_idx_phone ON public.sys_user USING btree (phone) WHERE (is_deleted = false);
 
 
 --
