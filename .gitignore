@@ -9,3 +9,8 @@ profile/file/
 profile/scorePdf/
 profile/img_file/
 profile/sub_file/
+
+# AI 小助手运行态（教师 apiKey 会写进 nanobot config.json，勿提交；sample 保留）
+exam-nanobot-home/*
+!exam-nanobot-home/config.sample.json
+exam-gateway-data/

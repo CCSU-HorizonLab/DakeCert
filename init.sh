@@ -41,6 +41,7 @@ fill_pw() { # $1=变量名
 fill_pw DB_PASSWORD
 fill_pw REDIS_PASSWORD
 fill_pw MINIO_ROOT_PASSWORD
+fill_pw NANOBOT_WEB_TOKEN
 if [ -z "${TOKEN_SIGN_KEY}" ]; then
   TOKEN_SIGN_KEY=$(gen_pw)$(gen_pw)
   sed -i "s|^TOKEN_SIGN_KEY=.*|TOKEN_SIGN_KEY=${TOKEN_SIGN_KEY}|" .env
@@ -50,6 +51,18 @@ fi
 # ---------------------------------------------------------------- 2. 目录
 mkdir -p profile/{logs,file,tmp,scorePdf,sub_file,img_file/img} postgresql/data minio/data redis/data
 say "数据目录就绪"
+
+# ---- 2b. AI 小助手运行态（幂等：只补缺失，不覆盖已有）----
+mkdir -p exam-gateway-data exam-nanobot-home/workspace
+if [ ! -f exam-nanobot-home/config.json ]; then
+  sed "s|__NANOBOT_WEB_TOKEN__|${NANOBOT_WEB_TOKEN}|" exam-nanobot-home/config.sample.json > exam-nanobot-home/config.json
+  chmod 600 exam-nanobot-home/config.json
+  say "已生成 nanobot 配置（密钥已注入）"
+fi
+# 品牌身份预置：bootstrap 只补缺失文件不覆盖预置，落盘即生效
+for f in SOUL.md USER.md; do
+  [ -f "exam-nanobot-home/workspace/$f" ] || cp "exam-assistant-gateway/identity/$f" "exam-nanobot-home/workspace/$f"
+done
 
 # ---------------------------------------------------------------- 3. judge0.conf 密码同步
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${DB_PASSWORD}|" judge0/judge0.conf
