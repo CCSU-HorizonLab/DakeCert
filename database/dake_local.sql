@@ -11851,7 +11851,7 @@ COPY public.em_model_config (id, api_provider, base_url, api_key, model, default
 1	默认模型	http://192.168.103.23:14555	token-abc123	OpenGVLab/InternVL3_5-14B-Instruct	1	\N	\N	2025-11-18 18:16:47	Z20200814	\N	f	\N
 2	OpenAi Compatible	http://192.168.103.23:14555	token-abc123	Qwen/Qwen2.5-VL-7B-Instruct	0	\N	\N	2025-09-02 16:36:17	admin	1	f	\N
 5	\N	http://192.168.100.142:11434/v1	token-abc123	Qwen3.5-9B	0	2025-10-22 16:15:06	Z20200814	2026-08-28 16:22:32.55	Z20200814	137	f	\N
-4	\N	https://api.deepseek.com/v1	sk-87a32526c3514ec4bce3a3a82b0f3013	deepseek-v4-flash-vision-exp	0	2025-09-05 10:38:54	23t	2026-09-09 14:46:20.237	23t	26	f	\N
+4	\N	https://api.deepseek.com/v1	token-abc123	deepseek-v4-flash-vision-exp	0	2025-09-05 10:38:54	23t	2026-09-09 14:46:20.237	23t	26	f	\N
 \.
 
 

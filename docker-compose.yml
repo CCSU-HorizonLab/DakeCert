@@ -205,5 +205,65 @@ services:
     networks:
       - dake
 
+  # —— 教师端 AI 小助手（v6.0.1 起标准版组件）——
+  # 模型口径：小助手只认教师各自在「AI模型配置」里配置的自定义模型（baseURL/model/
+  # apiKey 齐即用），平台不兜底——未配置的教师使用面板时会收到配置引导，不影响其他功能；
+  # AI 批改链走管理员配置的默认模型（em_model_config default_flag=1），与本组件无关。
+  # exam-nanobot-home/ 是运行态（教师 apiKey 会写进 config.json），整目录 gitignore，
+  # 只提交 config.sample.json；首次部署由 init.sh 生成 config.json 并注入密钥。
+  exam-assistant-gateway:
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-assistant-gateway:${IMAGE_TAG:-6.0.1}
+    restart: always
+    environment:
+      NANOBOT_WS_URL: ws://nanobot:8765
+      NANOBOT_BOOTSTRAP_URL: http://nanobot:8765/webui/bootstrap
+      NANOBOT_THREAD_URL: http://nanobot:8765/api/sessions
+      # 与 exam-nanobot-home/config.json 的 tokenIssueSecret 同值（init.sh 自动生成回填）
+      NANOBOT_WEB_TOKEN: ${NANOBOT_WEB_TOKEN:?请在 .env 中设置 NANOBOT_WEB_TOKEN}
+      # 容器网内直连后端；必须带 context-path /at-user-service
+      DAKE_BASE_URL: http://app:10025/at-user-service
+      # 小助手必须教师自定义模型，未配置拦截并提醒，不回退平台模型
+      TEACHER_MODEL_TAKEOVER: "1"
+      # widget 的 WS 中继地址（走 teacher-web 同源反代，18081 不对外发布）
+      PUBLIC_WS_URL: ws://${PUBLIC_HOST:-localhost}:${TEACHER_WEB_PORT:-10026}/assistant/ws-relay
+      PORT: "18081"
+      # 工具调用计数（name→count）：宿主直接 cat exam-gateway-data/tool_stats.json
+      TOOL_STATS_PATH: /data/tool_stats.json
+    volumes:
+      - ./exam-gateway-data:/data
+    depends_on:
+      - nanobot
+    networks:
+      - dake
+
+  nanobot:
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-nanobot:${IMAGE_TAG:-6.0.1}
+    restart: always
+    # 启动先装 dk_agent 工具包 wheel 再交回官方 entrypoint（降权 + 引导初始化）
+    entrypoint: ["/bin/sh", "-c",
+      "uv pip install --no-deps --python /app/.venv/bin/python -q /mnt/wheels/dk_agent-0.1.0-py3-none-any.whl && exec /usr/local/bin/entrypoint.sh gateway"]
+    volumes:
+      - ./exam-nanobot-home:/home/nanobot/.nanobot
+      - ./exam-wheels:/mnt/wheels:ro
+      - ./exam-assistant-gateway/skills_src/dk-question:/home/nanobot/.nanobot/workspace/skills/dk-question:ro
+      - ./exam-assistant-gateway/skills_src/dk-exam:/home/nanobot/.nanobot/workspace/skills/dk-exam:ro
+      - ./exam-assistant-gateway/skills_src/dk-marking:/home/nanobot/.nanobot/workspace/skills/dk-marking:ro
+      - ./exam-assistant-gateway/skills_src/dk-report:/home/nanobot/.nanobot/workspace/skills/dk-report:ro
+      - ./exam-assistant-gateway/skills_src/dk-checkin:/home/nanobot/.nanobot/workspace/skills/dk-checkin:ro
+      - ./exam-assistant-gateway/skills_src/dk-syllabus:/home/nanobot/.nanobot/workspace/skills/dk-syllabus:ro
+      - ./exam-assistant-gateway/skills_src/dk-template:/home/nanobot/.nanobot/workspace/skills/dk-template:ro
+    environment:
+      NANOBOT_DOCKER_BOOTSTRAP: "1"
+      NANOBOT_WEB_TOKEN: ${NANOBOT_WEB_TOKEN:?请在 .env 中设置 NANOBOT_WEB_TOKEN}
+      # 工具侧网关地址（tool-api 身份转发代理）
+      DAKE_GATEWAY_URL: http://exam-assistant-gateway:18081
+      # 教师自有模型繁忙时首 token 可能等分钟级——放宽停滞阈值
+      NANOBOT_STREAM_IDLE_TIMEOUT_S: "600"
+    expose:
+      - "8765"
+      - "18790"
+    networks:
+      - dake
+
 networks:
   dake:
