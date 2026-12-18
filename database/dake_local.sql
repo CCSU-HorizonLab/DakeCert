@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict zYe1brqqrOsuBCEv9LYG3sXCxr6CKQQ8MeSFWqhOh9gmIAWUmElhLmTlV7bfGka
+\restrict OoarZjcxuf9FO4xuPkNeMSOtONRZZAvTFZL0h4r0zEdgt7OoUdV8d9swGDwsCqY
 
 -- Dumped from database version 16.13 (Debian 16.13-1.pgdg13+1)
 -- Dumped by pg_dump version 16.13 (Debian 16.13-1.pgdg13+1)
@@ -3067,6 +3067,48 @@ ALTER SEQUENCE public.exam_answer_remark_remark_id_seq OWNED BY public.exam_answ
 
 
 --
+-- Name: exam_answer_save_log; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.exam_answer_save_log (
+    id bigint NOT NULL,
+    exam_id bigint NOT NULL,
+    exam_record_id bigint NOT NULL,
+    user_id bigint,
+    action character varying(32) NOT NULL,
+    question_ids character varying(1000),
+    answer_count integer,
+    device_id character varying(64),
+    client_ip character varying(64),
+    user_agent character varying(255),
+    create_time timestamp without time zone DEFAULT now()
+);
+
+
+ALTER TABLE public.exam_answer_save_log OWNER TO postgres;
+
+--
+-- Name: exam_answer_save_log_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.exam_answer_save_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.exam_answer_save_log_id_seq OWNER TO postgres;
+
+--
+-- Name: exam_answer_save_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.exam_answer_save_log_id_seq OWNED BY public.exam_answer_save_log.id;
+
+
+--
 -- Name: exam_evaluate; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -3729,7 +3771,10 @@ CREATE TABLE public.question_code_file (
     update_time timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     creator character varying(64),
     operator character varying(64),
-    ref_slots text
+    ref_slots text,
+    hidden_lines text,
+    hidden_from_student boolean DEFAULT false,
+    slots_prefilled boolean DEFAULT false
 );
 
 
@@ -3768,6 +3813,27 @@ COMMENT ON COLUMN public.question_code_file.editable_slots IS '填空槽区间 J
 --
 
 COMMENT ON COLUMN public.question_code_file.ref_slots IS '槽区参考实现 JSON 数组（与 editable_slots 对齐）；content 为挖空后的学生模板；不下发学生';
+
+
+--
+-- Name: COLUMN question_code_file.hidden_lines; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.question_code_file.hidden_lines IS '对学生隐藏的行区间 JSON [{"start":1,"end":3}]（1-based 含端点）；NULL=不隐藏';
+
+
+--
+-- Name: COLUMN question_code_file.hidden_from_student; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.question_code_file.hidden_from_student IS '整文件不对学生下发（仅 readonly / 无槽 entry）';
+
+
+--
+-- Name: COLUMN question_code_file.slots_prefilled; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.question_code_file.slots_prefilled IS '预填槽：槽区不挖空、学生以槽区现有内容起写（无槽文件启用隐藏行时自动转槽）';
 
 
 --
@@ -5719,6 +5785,13 @@ ALTER TABLE ONLY public.exam_answer ALTER COLUMN id SET DEFAULT nextval('public.
 --
 
 ALTER TABLE ONLY public.exam_answer_remark ALTER COLUMN remark_id SET DEFAULT nextval('public.exam_answer_remark_remark_id_seq'::regclass);
+
+
+--
+-- Name: exam_answer_save_log id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.exam_answer_save_log ALTER COLUMN id SET DEFAULT nextval('public.exam_answer_save_log_id_seq'::regclass);
 
 
 --
@@ -11850,8 +11923,8 @@ COPY public.em_knowledge (id, knowledge_name, knowledge_desc, attachment_id, sta
 COPY public.em_model_config (id, api_provider, base_url, api_key, model, default_flag, create_time, creator, update_time, operator, user_id, is_deleted, limit_num) FROM stdin;
 1	默认模型	http://192.168.103.23:14555	token-abc123	OpenGVLab/InternVL3_5-14B-Instruct	1	\N	\N	2025-11-18 18:16:47	Z20200814	\N	f	\N
 2	OpenAi Compatible	http://192.168.103.23:14555	token-abc123	Qwen/Qwen2.5-VL-7B-Instruct	0	\N	\N	2025-09-02 16:36:17	admin	1	f	\N
-5	\N	http://192.168.100.142:11434/v1	token-abc123	Qwen3.5-9B	0	2025-10-22 16:15:06	Z20200814	2026-08-28 16:22:32.55	Z20200814	137	f	\N
-4	\N	https://api.deepseek.com/v1	token-abc123	deepseek-v4-flash-vision-exp	0	2025-09-05 10:38:54	23t	2026-09-09 14:46:20.237	23t	26	f	\N
+5	\N	http://192.168.100.142:11434/v1	token-abc123	qwen3.8-flash-next-iq3_s	0	2025-10-22 16:15:06	Z20200814	2026-12-17 09:40:21.163	Z20200814	137	f	\N
+4	\N	http://192.168.102.42:11434/v1	token-abc123	qwen3.8-flash-next-iq3_s	0	2025-09-05 10:38:54	23t	2026-12-17 11:25:27.363	23t	26	f	\N
 \.
 
 
@@ -21054,7 +21127,7 @@ COPY public.em_student_record (id, user_id, start_time, end_time, score, answere
 127	1342	2026-09-11 19:51:50.999	\N	\N	0	0	0	0.00	0	B20250308109	2026-09-11 19:51:50.999	B20250308109	2026-09-11 19:51:51.002
 128	1377	2026-09-11 21:02:05.346	\N	\N	0	0	0	0.00	0	B20250308214	2026-09-11 21:02:05.346	B20250308214	2026-09-11 21:02:05.348
 61	296	2026-03-16 21:12:39	\N	\N	423	281	142	0.66	0	B20240302322	2026-03-16 21:12:39	B20240302322	2026-07-02 21:06:32.015
-97	442	2026-06-20 23:33:27.94	\N	\N	11	5	6	0.45	0	T10016	2026-06-20 23:33:27.94	T10016	2026-12-01 14:46:59.746
+97	442	2026-06-20 23:33:27.94	\N	\N	12	5	7	0.42	0	T10016	2026-06-20 23:33:27.94	T10016	2026-12-15 23:43:55.835
 \.
 
 
@@ -21326,6 +21399,7 @@ COPY public.em_student_test (id, user_id, record_id, test_name, category_id, que
 278	284	98	练习	41	1	-1	\N	\N	0	0	2026-07-03 09:36:12.165	B20240302309	2026-07-03 09:36:12.166	B20240302309	f	49
 279	284	98	练习	41	1	-1	\N	\N	0	0	2026-07-03 09:45:30.197	B20240302309	2026-07-03 09:45:30.197	B20240302309	f	49
 280	442	97	练习	15	-1	-1	\N	\N	0	0	2026-12-01 14:46:08.759	T10016	2026-12-01 14:46:08.764	T10016	f	73
+281	442	97	练习	62	6		\N	\N	0	0	2026-12-15 23:43:47.584	T10016	2026-12-15 23:43:47.589	T10016	f	34
 \.
 
 
@@ -22041,6 +22115,7 @@ COPY public.em_student_test_answer (id, test_record_id, question_id, answer, cod
 668	162	1409953780283346944	C	\N	1	0.00	1	2026-06-20 12:49:09	\N	T10016	2026-06-20 12:49:09.972	T10016	2026-06-20 12:49:09.98	\N	\N	f	\N
 669	162	1409953780476284928	C	\N	1	0.00	1	2026-06-20 12:49:11	\N	T10016	2026-06-20 12:49:11.882	T10016	2026-06-20 12:49:11.887	\N	\N	f	\N
 683	171	1409953780287541248	<p>并发性 共享性</p>	\N	0	2.00	1	2026-06-30 09:18:39	\N	B20240302322	2026-06-30 09:18:38.794	B20240302322	2026-06-30 09:18:38.796	\N	\N	f	\N
+2489	273	1576923241786773504	int i	\N	1	\N	1	\N	\N	T10016	2026-12-15 23:43:55.787	T10016	2026-12-15 23:43:55.812	\N	\N	t	\N
 684	171	1409953780455313408	<p>原语</p>	\N	0	1.00	1	2026-06-30 09:19:21	\N	B20240302322	2026-06-30 09:19:21.532	B20240302322	2026-06-30 09:19:21.534	\N	\N	f	\N
 698	172	1443921790916235264	<div>\n<h2>1）磁盘总容量计算</h2>\n</div>\n<div>\n<h3>步骤 1：单盘面容量</h3>\n</div>\n<div>\n<div>单盘面磁道总数：200\n<div>&nbsp;</div>\n每道扇区：128\n<div>&nbsp;</div>\n单盘面字节 = \\(200 \\times 128 \\times 512\\)</div>\n</div>\n<div>\n<h3>步骤 2：全部盘面总容量</h3>\n</div>\n<div>\n<div>总盘面 = \\(8 \\times 2 = 16\\)\n<div>&nbsp;</div>\n总字节容量：</div>\n</div>\n<p>\\(\\begin{align*} \\text{总容量} &amp;= 16 \\times 200 \\times 128 \\times 512 \\\\ &amp;= 16 \\times 200 \\times 65536 \\\\ &amp;= 16 \\times 13107200 \\\\ &amp;= 209715200\\ \\text{字节} \\end{align*}\\)</p>\n<div>\n<div>单位换算：\n<div>&nbsp;</div>\n\\(1\\ \\text{KB}=1024\\ \\text{B},\\ 1\\ \\text{MB}=1024\\ \\text{KB}\\)\n<div>&nbsp;</div>\n\\(209715200 \\div 1024 = 204800\\ \\text{KB}\\)\n<div>&nbsp;</div>\n\\(204800 \\div 1024 = \\boldsymbol{200}\\ \\text{MB}\\)</div>\n<div>\n<div>\n<h2>2）平均寻道时间</h2>\n</div>\n<div>\n<div>磁盘平均寻道道数公式：<strong>总磁道数 &divide; 2</strong>\n<div>&nbsp;</div>\n总磁道：200 道\n<div>&nbsp;</div>\n平均移动道数 = 200 \\2 = 100 道\n<div>&nbsp;</div>\n单道移动耗时：0.02ms\n<div>&nbsp;</div>\n平均寻道时间 = 100 * 0.02 =2ms</div>\n</div>\n</div>\n</div>		0	5.00	1	\N	\N	B20240302322	2026-06-30 09:34:27.774	B20240302322	2026-06-30 09:34:27.78		\N	f	\N
 699	172	1409954229350699008		\N	0	5.00	1	2026-06-30 09:34:28	\N	B20240302322	2026-06-30 09:34:27.774	B20240302322	2026-06-30 09:34:27.78	\N	\N	f	\N
@@ -23792,6 +23867,8 @@ COPY public.em_student_test_answer (id, test_record_id, question_id, answer, cod
 2486	272	1357020647120834560	const heads = 35, feet = 94;\nconst y = (feet - 2 * heads) / 2;\nconsole.log("鸡=" + (heads - y) + " 兔=" + y);	javascript	0	10.00	1	\N	\N	T10016	2026-12-01 14:46:59.714	T10016	2026-12-01 14:46:59.73		\N	f	\N
 2487	272	1357020647192137728			0	2.00	1	\N	\N	T10016	2026-12-01 14:46:59.714	T10016	2026-12-01 14:46:59.73		\N	f	\N
 2488	272	1348981630412394496		\N	0	15.00	1	2026-12-01 14:46:59	\N	T10016	2026-12-01 14:46:59.714	T10016	2026-12-01 14:46:59.73	\N	\N	f	\N
+2490	273	1576923241786773504	int i;	\N	1	\N	1	\N	\N	T10016	2026-12-15 23:46:02.07	T10016	2026-12-15 23:46:02.073	\N	\N	t	\N
+2491	273	1576923241786773504	int i;	\N	1	\N	1	\N	\N	T10016	2026-12-15 23:47:14.523	T10016	2026-12-15 23:47:14.527	\N	\N	f	\N
 \.
 
 
@@ -28564,6 +28641,8 @@ COPY public.em_student_test_question (id, test_id, question_id, sort, score, ans
 4801	280	1348984846243991552	1	\N	0	f
 4802	280	1348981630412394496	2	\N	1	f
 4803	280	1348981918615605248	3	\N	0	f
+4805	281	7533499844845896260	2	\N	0	f
+4804	281	1576923241786773504	1	\N	1	f
 \.
 
 
@@ -28839,6 +28918,7 @@ COPY public.em_student_test_record (id, user_id, test_id, start_time, end_time, 
 259	\N	267	2026-07-03 02:10:02.588	\N	0.00	0	0	1566	0	0.00	B20240302309	2026-07-03 02:10:02.588	B20240302309	2026-07-03 02:10:02.588	f
 265	\N	273	2026-07-03 02:30:12.579	\N	0.00	0	0	1566	0	0.00	B20240302309	2026-07-03 02:30:12.579	B20240302309	2026-07-03 02:30:12.58	f
 272	\N	280	2026-12-01 14:46:08.802	\N	0.00	1	0	7	1	1.00	T10016	2026-12-01 14:46:08.802	T10016	2026-12-01 14:46:59.751	f
+273	\N	281	2026-12-15 23:43:47.655	\N	0.00	0	1	3	1	0.00	T10016	2026-12-15 23:43:47.655	T10016	2026-12-15 23:47:14.531	f
 \.
 
 
@@ -64227,11 +64307,11 @@ COPY public.em_user_model (user_id, model_config_id, is_used, is_deleted) FROM s
 137	1	0	f
 137	5	1	f
 1051	1	0	f
-26	1	0	f
-26	4	1	f
 1314	1	0	f
 1313	1	0	f
 361	1	0	f
+26	1	0	f
+26	4	1	f
 \.
 
 
@@ -64328,12 +64408,11 @@ COPY public.exam (id, exam_name, type, attention, start_time, end_time, total_sc
 142	作业二	0		2025-04-09 06:11:19	2026-05-31 06:11:21	100	1	\N	33	\N	23t	2025-04-09 06:11:32	23t	2026-01-15 20:41:04	f	2		1	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 143	期末考试	2	\N	2025-03-25 02:56:57	2026-05-31 06:12:02	100	1	\N	33	\N	23t	2025-04-09 06:12:29	23t	2026-01-15 20:41:04	f	10		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 144	作业三	0	\N	2025-04-09 06:13:31	2026-05-31 06:13:34	100	1	\N	33	\N	23t	2025-04-09 06:13:40	23t	2026-01-15 20:41:04	f	3		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
-145	作业四	0	\N	2025-04-09 06:13:49	2026-05-31 06:13:51	100	1	\N	33	\N	23t	2025-04-09 06:13:57	23t	2026-01-15 20:41:04	f	4		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 147	实训一	1	<h5 style="text-align: center;"><span style="font-size: 12pt;">程序设计基础实训1&mdash;&mdash;构化程序设计</span></h5>\n<p>中国古代数学是一座蕴藏无尽智慧的宝藏。从《九章算术》的实用算法，到祖冲之对圆周率的精准推算；从秦九韶的&ldquo;大衍求一术&rdquo;，到算筹算盘等独特工具的运用，无不展现先人的聪慧。它扎根生活，在天文、建筑等多领域发力，经世致用，是中华民族了不起的智慧结晶，永远散发着迷人魅力，引领后人探索数学天地。</p>\n<p>在学习了现代的计算机编程工具C语言之后，请你应用结构化程序设计方法（注意，每个程序只需要编写一个main函数即可，不需要定义其它函数)，完成以下6个任务。</p>	2025-04-09 06:14:23	2026-05-31 06:14:25	100	1	\N	33	\N	23t	2025-04-09 06:14:33	23t	2026-01-15 20:41:04	f	6		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 148	实训二	1	<h5 style="text-align: center;"><span style="font-size: 12pt;">程序设计基础实训2&mdash;&mdash;模块化程序设计</span></h5>\n<p>小明的理想是长大后当一位数学家，他在努力探求素数相关的问题。小明现遇到了一系列素数相关的问题，请你帮助他，应用模块化程序设计方法求解这些问题，也就是说，不能仅仅应用main函数，还要自己设计函数来求解问题。</p>\n<p>素数（Prime Number），又称为质数，它是不能被1和它本身以外的其他整数整除的正整数。按照这个定义，负数、0和1都不是素数，而17之所以是素数，是因为除了1和17以外，它不能被2~16之间的任何整数整除。</p>	2025-04-09 06:14:49	2026-05-31 06:14:52	100	1	\N	33	\N	23t	2025-04-09 06:14:59	23t	2026-01-15 20:41:04	f	7		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 149	实训三	1	<h5 style="text-align: center;"><span style="font-size: 12pt;">程序设计基础实训3&mdash;&mdash;问题求解程序设计</span></h5>\n<p>小明在学习了C语言之后，发现C语言自身提供的普通数组使用起来很不方便，其存在两个缺陷：一是，数组的大小必须在编译时就确定，在程序运行时不能改变；二是，数组的生存期不能由程序员决定，或者是全局的、静态的，在程序运行时就存在，或者是自动的，在函数调用时存在退出时销毁。为此，小明设计了一组动态一维整型数组的函数接口，请你根据函数设计的规范要求，实现这些函数接口。</p>\n<p>int *nums_create(int numsSize);</p>\n<p>void nums_destroy(int *nums);</p>\n<p>void nums_print(int *nums, int numsSize, int numsCount);</p>\n<p>void nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr,</p>\n<p>&nbsp;&nbsp;&nbsp; int pos, int value);</p>\n<p>void nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr ,</p>\n<p>&nbsp;&nbsp; &nbsp;int pos);</p>\n<p>void nums_sort(int *nums, int numsSize, int numsCount);</p>\n<p>void nums_reverse(int *nums, int numsSize, int numsCount);</p>\n<p>void nums_max(int *nums, int numsSize, int numsCount, int *maxPtr);</p>	2025-04-09 06:15:08	2026-05-31 06:15:11	100	1	\N	33	\N	23t	2025-04-09 06:15:18	23t	2026-01-15 20:41:04	f	8		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 150	实训四	1		2025-04-09 06:15:30	2026-05-31 06:15:32	100	1	\N	33	\N	23t	2025-04-09 06:15:39	23t	2026-01-15 20:41:04	f	9		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
-153	作业五	0	<p><strong>程序设计基础大作业：</strong><strong>FlappyBird</strong><strong>游戏开发</strong></p>\n<p>编程实现一个Flappy bind游戏。游戏中玩家必须控制一只小鸟，跨越由各种不同长度水管所组成的障碍。程序用不同高度的桂子墙求模拟不同长度的水管作为障碍物。</p>\n<p><strong>一、游戏设计要求</strong></p>\n<p>（1）在游戏窗口申显示从右向左运动的障碍物，随机显示6根长短不同的柱子墙；</p>\n<p>（2）用户使用空格键控制小鸟向上移动，以不碰到障碍物为准，即需要从柱子墙的缝隙中穿行，确保随机产生的障碍物之间的缝隙大小可以是够小鸟通过；</p>\n<p>（3）在玩家没有按键操作情况下，小鸟受重力影响会自行下落，为了不让小鸟掉下来，玩家需要间歇性地单击空格键让小鸟往上飞，并躲避途中可能遇到的高低不平的障碍物；</p>\n<p>（4）进行小鸟与障碍物的碰撞检测，如果没有碰到，则给游戏者加1分；</p>\n<p>（5）如果小鸟碰到障碍物或者超出游戏画面的上下边界，则游戏结束；</p>\n<p>（6）鼓励开发者增加自己的新功能。</p>\n<p><strong>二、游戏技术要求</strong></p>\n<p>（1）使用标准C语言进行开发；</p>\n<p>（2）遵循良好的编程规范，代码结构清晰，命名规范；</p>\n<p>（3）采用模块化的编程方法，程序必须划分3个以上的模块；</p>\n<p>（4）在代码中添加必要的注释，以便他人理解；</p>\n<p>（5）本作业要求每人独立完成，严禁抄袭，如有雷同者均判定为不及格。</p>\n<p><strong>三、作业提交内容</strong></p>\n<p>（1）项目源代码；</p>\n<p>（2）包含程序设计思想、结构、关键算法的PPT。</p>	2025-04-09 06:14:05	2026-05-31 06:14:07	100	1	\N	33	\N	23t	2025-04-11 01:22:52	23t	2026-01-15 20:41:04	f	5		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
+145	作业四	0	\N	2026-12-15 07:58:30.499084	2026-12-22 08:58:30.499084	100	1	\N	33	\N	23t	2025-04-09 06:13:57	23t	2026-01-15 20:41:04	f	4		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 154	作业一	0	<p>qweqweqwe<img src="http://192.168.101.61:10025/at-user-service/download/subject/resource?resource=/subject/7e63cfce-3770-4808-8c2c-1e7811920428/2021-07-08 (7).png" /></p>	2025-04-28 01:32:38	2025-06-01 09:32:43	100	1	\N	59	\N	23t	2025-04-28 09:33:10	23t	2026-01-15 20:41:04	f	100		0	3	23	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 155	ceshi 111	1	\N	2025-05-07 07:11:48	2025-05-08 07:11:30	100	0	\N	59	\N	23t	2025-05-07 07:12:09	23t	2026-01-15 20:41:04	f	100		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	10	0	\N	\N	f
 166	期末考试	0	\N	2025-05-23 03:35:04	2026-05-31 03:35:07	100	1	\N	40	\N	23t	2025-05-23 03:35:09	23t	2026-01-15 20:41:04	f	10		0	3	12	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
@@ -64377,7 +64456,6 @@ COPY public.exam (id, exam_name, type, attention, start_time, end_time, total_sc
 236	11	\N	\N	2026-08-28 10:57:35	2026-08-29 10:57:38	100	1	\N	102	\N	23t	2026-08-28 10:57:44	23t	2026-08-28 10:57:44	f	100		0	3	10	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 238	第02次作业-v2024 副本	0	\N	2026-04-01 07:45:00	2026-05-13 16:30:00	100	0	\N	102	\N	Z20200814	2026-09-01 10:23:21.015	Z20200814	2026-04-01 07:45:19	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 239	第03次作业-v2024 副本	0	\N	2026-05-01 06:58:00	2026-05-31 06:58:08	100	0	\N	102	\N	Z20200814	2026-09-01 10:23:26.818	Z20200814	2026-05-02 06:58:19	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
-231	作业一	\N	\N	2026-08-26 16:51:52	2026-08-27 16:51:53	60	1	\N	186	\N	23t	2026-08-26 16:52:00	23t	2026-08-26 17:07:43	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 240	第04次作业-v2024 副本	0	\N	2026-05-25 13:50:00	2026-05-25 18:00:00	100	0	\N	102	\N	Z20200814	2026-09-01 10:23:32.074	Z20200814	2026-05-25 13:58:28	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 241	第05次作业-v2024 副本	0	\N	2026-05-28 13:50:00	2026-05-28 15:15:00	100	0	\N	102	\N	Z20200814	2026-09-01 10:23:38.133	Z20200814	2026-05-27 15:48:39	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 242	平时考核 1	1	\N	2026-09-01 15:12:42	2026-09-02 15:12:43	100	1	\N	162	\N	23t	2026-09-01 15:12:50	23t	2026-09-01 15:12:50	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	1	288	3461	f
@@ -64396,6 +64474,7 @@ COPY public.exam (id, exam_name, type, attention, start_time, end_time, total_sc
 256	代码题2	\N	\N	2026-09-01 20:03:49	2026-09-02 20:03:47	100	1	\N	162	\N	23t	2026-09-01 20:03:52	23t	2026-09-01 20:04:24	f	100		0	3	10	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 257	代码3	\N	\N	2026-09-01 20:35:31	2026-09-02 20:35:33	100	1	\N	162	\N	23t	2026-09-01 20:35:36	23t	2026-09-01 20:35:36	f	100		0	3	10	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 254	期末考试	1	\N	2026-11-30 11:30:35.980442	2026-11-30 15:30:35.980442	100	1	\N	162	\N	23t	2026-09-01 16:09:39	23t	2026-09-01 16:09:39	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	1	290	3463	f
+231	作业一	\N	\N	2026-08-26 16:51:00	2026-08-27 16:51:00	60	1	\N	186	\N	23t	2026-08-26 16:52:00	23t	2026-08-26 17:07:43	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 258	鸡兔同笼	\N	\N	2026-09-01 20:42:21	2026-09-16 20:42:19	100	1	\N	162	\N	23t	2026-09-01 20:42:25	23t	2026-09-01 20:42:25	f	100		0	3	10	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 259	鸡兔同笼-认真作答	\N	\N	2026-09-01 20:52:51	2026-09-17 20:52:49	100	1	\N	162	\N	23t	2026-09-01 20:52:54	23t	2026-09-01 20:52:54	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 262	实验一	1	\N	2026-09-07 17:43:07	2026-09-14 17:43:11	100	0	\N	102	\N	Z20200814	2026-09-07 17:43:02.702	Z20200814	2026-09-07 17:43:02.7	f	100		0	3	10	https://asiontech.com/img/product5.2c1bf29c.jpg	0	100	1	284	3352	f
@@ -64409,9 +64488,10 @@ COPY public.exam (id, exam_name, type, attention, start_time, end_time, total_sc
 269	第04次作业-v2024 副本	0	\N	2026-11-04 16:51:08.963313	2026-11-04 22:51:08.963313	100	0	\N	186	\N	Z20200814	2026-09-10 16:23:51.213	Z20200814	2026-05-25 13:58:28	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 287	OS011内核实验·E2E	\N	\N	2026-11-25 18:00:01	2026-11-30 23:59:59	10	1	\N	186	\N	23t	2026-11-25 20:33:42	23t	2026-11-25 20:33:56	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	f
 237	第01次作业-v2024 副本	0	\N	2026-03-01 18:30:00	2027-05-14 18:00:00	100	1	\N	102	\N	Z20200814	2026-09-01 10:23:03	Z20200814	2026-11-30 11:00:32	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
-288	Demo	\N	\N	2026-11-30 11:22:20	2027-11-30 11:22:23	100	1	\N	102	\N	Z20200814	2026-11-30 11:20:51	Z20200814	2026-11-30 11:20:51	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
-289	代码题试卷	\N	\N	2026-11-30 11:32:13	2027-11-30 11:32:15	100	1	\N	102	\N	Z20200814	2026-11-30 11:31:37	Z20200814	2026-11-30 11:31:37	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
-290	复合代码题测试	\N	\N	2026-11-30 11:52:04	2027-11-30 11:52:06	100	1	\N	102	\N	Z20200814	2026-11-30 11:41:56	Z20200814	2026-11-30 11:51:55	f	100		1	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
+290	复合代码题测试	\N	\N	2026-11-30 11:52:04	2027-11-30 11:52:06	100	1	\N	102	\N	Z20200814	2026-11-30 11:41:56	Z20200814	2026-11-30 11:51:55	f	100		1	3	5	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
+289	代码题试卷	\N	\N	2026-12-07 12:06:45.282172	2026-12-14 13:06:45.282172	100	1	\N	102	\N	Z20200814	2026-11-30 11:31:37	Z20200814	2026-11-30 11:31:37	f	100		0	3	1	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
+288	Demo	\N	\N	2026-12-07 12:06:45.282172	2026-12-14 13:06:45.282172	100	1	\N	102	\N	Z20200814	2026-11-30 11:20:51	Z20200814	2026-12-02 22:49:58.809333	f	100		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	0	0	\N	\N	t
+153	作业五	0	<p><strong>程序设计基础大作业：</strong><strong>FlappyBird</strong><strong>游戏开发</strong></p>\n<p>编程实现一个Flappy bind游戏。游戏中玩家必须控制一只小鸟，跨越由各种不同长度水管所组成的障碍。程序用不同高度的桂子墙求模拟不同长度的水管作为障碍物。</p>\n<p><strong>一、游戏设计要求</strong></p>\n<p>（1）在游戏窗口申显示从右向左运动的障碍物，随机显示6根长短不同的柱子墙；</p>\n<p>（2）用户使用空格键控制小鸟向上移动，以不碰到障碍物为准，即需要从柱子墙的缝隙中穿行，确保随机产生的障碍物之间的缝隙大小可以是够小鸟通过；</p>\n<p>（3）在玩家没有按键操作情况下，小鸟受重力影响会自行下落，为了不让小鸟掉下来，玩家需要间歇性地单击空格键让小鸟往上飞，并躲避途中可能遇到的高低不平的障碍物；</p>\n<p>（4）进行小鸟与障碍物的碰撞检测，如果没有碰到，则给游戏者加1分；</p>\n<p>（5）如果小鸟碰到障碍物或者超出游戏画面的上下边界，则游戏结束；</p>\n<p>（6）鼓励开发者增加自己的新功能。</p>\n<p><strong>二、游戏技术要求</strong></p>\n<p>（1）使用标准C语言进行开发；</p>\n<p>（2）遵循良好的编程规范，代码结构清晰，命名规范；</p>\n<p>（3）采用模块化的编程方法，程序必须划分3个以上的模块；</p>\n<p>（4）在代码中添加必要的注释，以便他人理解；</p>\n<p>（5）本作业要求每人独立完成，严禁抄袭，如有雷同者均判定为不及格。</p>\n<p><strong>三、作业提交内容</strong></p>\n<p>（1）项目源代码；</p>\n<p>（2）包含程序设计思想、结构、关键算法的PPT。</p>	2026-04-09 06:14:00	2026-05-31 06:14:00	100	1	\N	33	\N	23t	2025-04-11 01:22:52	23t	2026-01-15 20:41:04	f	5		0	3	2	https://asiontech.com/img/product5.2c1bf29c.jpg	0	120	0	\N	\N	f
 \.
 
 
@@ -64476,6 +64556,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 18208	1244	1409953992590626816	A	\N	1	\N	0	2026-11-04 18:59:30	2026-11-04 18:58:52.245	T10016	2026-11-04 18:58:52.25	T10016	2026-11-04 18:58:52.245	f		\N	\N	\N	\N	\N	\N
 18210	1244	1443921790916235264	<p>第二次自动保存-应覆写</p>	\N	1	\N	0	2026-11-04 19:00:00	2026-11-04 18:59:04.126	T10016	2026-11-04 18:59:04.126	T10016	2026-11-04 18:59:04.126	f		\N	\N	\N	\N	\N	\N
 18209	1244	1409954229350699008		\N	1	\N	0	2026-11-04 19:00:30	2026-11-04 18:59:04.108	T10016	2026-11-04 18:59:04.108	T10016	2026-11-04 18:59:04.108	f		\N	\N	\N	\N	\N	\N
+18276	1262	1444811905310003200	<p>T2到点自动交卷验证：输出 Hello, Dake! 两次。</p>		1	\N	0	\N	2026-12-07 13:03:29.841	T10016	2026-12-07 13:02:29.846	T10016	2026-12-07 13:03:29.842	f		\N		\N	\N	\N	\N
+18277	1262	1444811905230311424	\N	javascript	1	\N	0	\N	2026-12-07 13:03:29.841	T10016	2026-12-07 13:02:29.863	T10016	2026-12-07 13:03:29.843	f		\N		\N	\N	\N	\N
 1976	97	1348968942013648896	void Bubblesort(int *arr, int arrSize) {\r\n    int temp;    /* +1分 */\r\n    for (int i = 0; i < arrSize; i++) {    /* +2分 */\r\n        for (int j = 0; j < arrSize - i - 1; j++) {    /* +2分 */\r\n            if (arr[j] > arr[j + 1]) {    /* +2分 */\r\n                temp = arr[j];\r\n                arr[j] = arr[j + 1];\r\n                arr[j + 1] = temp;    /* +2分 */\r\n            }\r\n        }\r\n    }\r\n    return;\r\n}	\N	1	8.00	1	\N	\N	T10005	2025-04-09 07:05:22	23t	2025-04-10 14:08:08	f	23t	\N		[{"index":0,"code":"void Bubblesort(int *arr, int arrSize) {\\r","score":0},{"index":1,"code":"    int temp;    /* +1分 */\\r","score":0},{"index":2,"code":"    for (int i = 0; i < arrSize; i++) {    /* +2分 */\\r","score":0},{"index":3,"code":"        for (int j = 0; j < arrSize - i - 1; j++) {    /* +2分 */\\r","score":0},{"index":4,"code":"            if (arr[j] > arr[j + 1]) {    /* +2分 */\\r","score":0},{"index":5,"code":"                temp = arr[j];\\r","score":0},{"index":6,"code":"                arr[j] = arr[j + 1];\\r","score":0},{"index":7,"code":"                arr[j + 1] = temp;    /* +2分 */\\r","score":0},{"index":8,"code":"            }\\r","score":0},{"index":9,"code":"        }\\r","score":0},{"index":10,"code":"    }\\r","score":0},{"index":11,"code":"    return;\\r","score":0},{"index":12,"code":"}","score":0}]	\N	\N	\N
 1624	86	1347249028332654592	B	\N	1	0.00	1	2025-04-08 02:52:48	2025-04-08 02:55:15	T10005	2025-04-08 02:52:48	T10005	2025-04-08 02:55:15	f	sys	\N	\N	\N	\N	\N	\N
 1625	86	1347249276606091264		\N	1	0.00	1	\N	2025-04-08 02:55:15	T10005	2025-04-08 02:53:03	T10005	2025-04-08 02:55:15	f	sys	\N	\N	\N	\N	\N	\N
@@ -64490,7 +64572,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 1644	86	1347536551135023104		\N	-1	\N	1	\N	2025-04-08 02:55:15	T10005	2025-04-08 02:53:03	T10005	2025-04-08 02:55:15	f		\N	\N	\N	\N	\N	\N
 1647	86	1347253891246460928		\N	-1	\N	1	\N	2025-04-08 02:55:15	T10005	2025-04-08 02:53:04	T10005	2025-04-08 02:55:15	f		\N	\N	\N	\N	\N	\N
 1668	87	1347536551135023104		\N	1	\N	0	\N	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	f		\N	\N	\N	\N	\N	\N
-1671	87	1347253891246460928		\N	1	\N	0	\N	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	f		\N	\N	\N	\N	\N	\N
 1881	95	1347593763182219264	B	\N	1	0.00	1	\N	\N	T10005	2025-04-09 06:53:02	T10005	2025-04-09 06:53:02	f	sys	\N	\N	\N	\N	\N	\N
 1882	95	1347594052660498432	B	\N	1	0.00	1	\N	\N	T10005	2025-04-09 06:53:02	T10005	2025-04-09 06:53:02	f	sys	\N	\N	\N	\N	\N	\N
 1883	95	1347594220357160960	A	\N	0	1.00	1	\N	\N	T10005	2025-04-09 06:53:02	T10005	2025-04-09 06:53:02	f	sys	\N	\N	\N	\N	\N	\N
@@ -64575,6 +64656,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 1949	96	1347261751690924032	#include <stdio.h>               \nint main() {                      \n  int a[1000];\n  int n;\n  scanf("%d", &n);                  +1分\n  for (int i = 0; i < n; i++) {           +2分\n     scanf("%d", &a[i]);\n  }\n  int min = a[0], index = 0;       +2分\n  for (int i = 1; i < n; i++) {        +2分\n    if (min > a[i]) {              +2分\n      min = a[i];\n      index = i;\n    }\n  }\n  printf("%d", index);                +1分\n  return 0;\n}\n	\N	1	8.00	1	\N	\N	T10005	2025-04-09 07:00:30	23t	2025-04-10 14:35:26	f	23t	\N	\N	\N	\N	\N	\N
 1950	96	1348966849567657984	#include <stdio.h>\r\nint main() {\r\n  int n;\r\n  scanf("%d", &n);                  \r\n  if (n > 100 || n < 0) {                +2分\r\n    printf("老师您改错我成绩了");\r\n  } else if (n >= 98) {                 +2分\r\n    printf("A");\r\n  } else if (n > 80) {                  +2分\r\n    printf("B");\r\n  } else if (n >= 70) {                 +2分\r\n    printf("C");\r\n  } else {                           +2分\r\n    printf("D");\r\n  }\r\n  return 0;\r\n}	\N	0	10.00	1	\N	\N	T10005	2025-04-09 07:00:30	23t	2025-04-10 14:35:26	f	23t	\N		[{"index":0,"code":"#include <stdio.h>\\r","score":0},{"index":1,"code":"int main() {\\r","score":0},{"index":2,"code":"  int n;\\r","score":0},{"index":3,"code":"  scanf(\\"%d\\", &n);                  \\r","score":0},{"index":4,"code":"  if (n > 100 || n < 0) {                +2分\\r","score":0},{"index":5,"code":"    printf(\\"老师您改错我成绩了\\");\\r","score":0},{"index":6,"code":"  } else if (n >= 98) {                 +2分\\r","score":0},{"index":7,"code":"    printf(\\"A\\");\\r","score":0},{"index":8,"code":"  } else if (n > 80) {                  +2分\\r","score":0},{"index":9,"code":"    printf(\\"B\\");\\r","score":0},{"index":10,"code":"  } else if (n >= 70) {                 +2分\\r","score":0},{"index":11,"code":"    printf(\\"C\\");\\r","score":0},{"index":12,"code":"  } else {                           +2分\\r","score":0},{"index":13,"code":"    printf(\\"D\\");\\r","score":0},{"index":14,"code":"  }\\r","score":0},{"index":15,"code":"  return 0;\\r","score":0},{"index":16,"code":"}","score":0}]	\N	\N	\N
 1951	96	1348966072719642624		\N	1	10.00	1	\N	\N	T10005	2025-04-09 07:00:30	23t	2025-04-10 14:35:27	f	23t	\N	\N	\N	\N	\N	\N
+18278	1262	1769078400000000001	{"image":"lab-env-term:1.0","entries":[{"caseName":"编写 hello.c","weight":1.0,"passed":false,"message":"未进入实验环境","seq":1},{"caseName":"编译并运行验证","weight":1.0,"passed":false,"message":"未进入实验环境","seq":2}]}	\N	1	0.00	1	\N	2026-12-07 13:03:29.841	T10016	2026-12-07 13:02:29.898	T10016	2026-12-07 13:03:29.848	f	sys	\N	\N	[{"caseName":"编写 hello.c","weight":1.0,"passed":false},{"caseName":"编译并运行验证","weight":1.0,"passed":false}]	\N	\N	\N
+18275	1262	1426533340340686848		\N	-1	0.00	0	2026-12-07 13:00:28.729	2026-12-07 13:03:29.841	T10016	2026-12-07 13:00:28.729	T10016	2026-12-07 13:03:29.844	f		\N	\N	\N	\N	\N	\N
+18216	1248	1409953784007888896		\N	1	\N	0	\N	2026-11-30 11:05:48.138	T10016	2026-11-30 11:05:48.138	T10016	2026-11-30 11:05:48.138	f		\N	\N	\N	\N	\N	\N
 1952	96	1348966825370718208	#include <stdio.h>                +1分\r\nint main() {                      +1分\r\n  int n;                          +1分\r\n  scanf("%d", &n);               +1分\r\n  int ans = 1;                    +1分   \r\n  for (int i = 1; i <= n; i++) {        +2分\r\n    ans = ans * i;                +2分\r\n  }\r\n  printf("%d", ans);                +1分\r\n  return 0;\r\n}\r\n	\N	0	10.00	1	\N	\N	T10005	2025-04-09 07:00:30	23t	2025-04-10 14:35:27	f	23t	\N		[{"index":0,"code":"#include <stdio.h>                +1分\\r","score":0},{"index":1,"code":"int main() {                      +1分\\r","score":0},{"index":2,"code":"  int n;                          +1分\\r","score":0},{"index":3,"code":"  scanf(\\"%d\\", &n);               +1分\\r","score":0},{"index":4,"code":"  int ans = 1;                    +1分   \\r","score":0},{"index":5,"code":"  for (int i = 1; i <= n; i++) {        +2分\\r","score":0},{"index":6,"code":"    ans = ans * i;                +2分\\r","score":0},{"index":7,"code":"  }\\r","score":0},{"index":8,"code":"  printf(\\"%d\\", ans);                +1分\\r","score":0},{"index":9,"code":"  return 0;\\r","score":0},{"index":10,"code":"}\\r","score":0},{"index":11,"code":"","score":0}]	\N	\N	\N
 1953	96	1348966459740655616		\N	1	10.00	1	\N	\N	T10005	2025-04-09 07:00:30	23t	2025-04-10 14:35:27	f	23t	\N	\N	\N	\N	\N	\N
 1954	97	1347264440273342464	A	\N	0	1.00	1	2025-04-09 07:00:37	2025-04-09 07:05:22	T10005	2025-04-09 07:00:37	T10005	2025-04-09 07:05:22	f	sys	\N	\N	\N	\N	\N	\N
@@ -64652,6 +64736,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 2032	101	1357020981285228544	void Bubblesort(int *arr, int arrSize) {\r\n    int temp;    /* +1分 */\r\n    for (int i = 0; i < arrSize; i++) {    /* +2分 */\r\n        for (int j = 0; j < arrSize - i - 1; j++) {    /* +2分 */\r\n            if (arr[j] > arr[j + 1]) {    /* +2分 */\r\n                temp = arr[j];\r\n                arr[j] = arr[j + 1];\r\n                arr[j + 1] = temp;    /* +2分 */\r\n            }\r\n        }\r\n    }\r\n    return;\r\n}	\N	0	10.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:49	f	23t	\N			\N	\N	\N
 2033	101	1357020981566246912	\N	\N	0	2.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:51	f	23t	\N	/c0ca8bc5-387c-4d16-b5ae-3609d05498b5/2_copy5.png		\N	\N	\N
 2034	101	1357021012541181952	void Bubblesort(int *arr, int arrSize) {\n    int temp;    /* +1分 */\n    for (int i = 0; i < arrSize; i++) {    /* +2分 */\n        for (int j = 0; j < arrSize - i - 1; j++) {    /* +2分 */\n            if (arr[j] > arr[j + 1]) {    /* +2分 */\n                temp = arr[j];\n                arr[j] = arr[j + 1];\n                arr[j + 1] = temp;    /* +2分 */\n            }\n        }\n    }\n    return;\n}	\N	0	3.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:52	f	23t	\N			\N	\N	\N
+18303	1274	7533499844845990001		java	1	\N	0	2026-12-16 01:00:53	2026-12-16 00:44:59.853	T10016	2026-12-16 00:44:59.853	T10016	2026-12-16 00:44:59.853	f		\N	\N	\N	\N	\N	
 2035	101	1357021012625068032	void Bubblesort(int *arr, int arrSize) {\r\n    int temp;    /* +1分 */\r\n    for (int i = 0; i < arrSize; i++) {    /* +2分 */\r\n        for (int j = 0; j < arrSize - i - 1; j++) {    /* +2分 */\r\n            if (arr[j] > arr[j + 1]) {    /* +2分 */\r\n                temp = arr[j];\r\n                arr[j] = arr[j + 1];\r\n                arr[j + 1] = temp;    /* +2分 */\r\n            }\r\n        }\r\n    }\r\n    return;\r\n}	\N	0	10.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:52	f	23t	\N			\N	\N	\N
 2036	101	1357021012696371200	\N	\N	0	2.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:52	f	23t	\N	/c0ca8bc5-387c-4d16-b5ae-3609d05498b5/2_copy4.png		\N	\N	\N
 2037	101	1348986637769641984		\N	1	15.00	1	\N	\N	T10005	2025-04-09 07:13:58	23t	2025-04-10 14:38:52	f	23t	\N	\N	\N	\N	\N	\N
@@ -64756,15 +64841,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3676	215	1409953807139475457	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/4992c205-4ef7-4da9-bcb9-b2c010cd27e6/IMG20250926154007.jpg" alt="" /></p>	\N	0	18.00	1	\N	2025-10-10 15:50:22	B20200101101	2025-09-19 08:50:14	Z20200814	2025-11-20 10:33:02	f	Z20200814	\N	\N	\N	学生作答的进程状态转换图基本正确，清晰地展示了运行、就绪、阻塞三种状态及其相互转换。转换条件描述较为准确，如运行到就绪的“时间片用完”、运行到阻塞的“请求I/O”等。但部分转换原因描述不够完整，如就绪到运行的“CPU调度”未明确说明是优先级或时间片轮转等调度算法；阻塞到就绪的“事件发生”未具体说明是I/O完成或等待资源释放。此外，图中箭头方向正确，但缺少对“进程创建”和“进程终止”等状态的提及，且未说明转换条件的优先级。总体而言，答案正确但可更完善。	2	\N
 6541	473	1409953897698693120	B	\N	0	5.00	1	\N	2025-11-28 10:12:23	B20230102201	2025-10-22 19:00:42	B20230102201	2025-11-28 10:12:23	f	sys	\N	\N	\N	\N	\N	\N
 6542	473	1409953968485961728	B	\N	0	5.00	1	\N	2025-11-28 10:12:23	B20230102201	2025-10-22 19:00:42	B20230102201	2025-11-28 10:12:23	f	sys	\N	\N	\N	\N	\N	\N
-2803	158	1352325535547658240		\N	1	\N	0	2025-05-27 02:39:29	2025-05-27 02:39:29	T10005	2025-05-27 02:39:29	T10005	2025-05-27 02:39:29	f	\N	\N	\N	\N	\N	\N	\N
-2808	158	1349021622903902208		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2811	158	1349021757549449216		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2814	158	1349021969382772736		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2817	158	1349022186173763584		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2820	158	1349022853634330624		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2823	158	1349023258363695104		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2826	158	1349023369365950464		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
-2829	158	1349023539444977664		\N	1	\N	0	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
 2845	160	1347590544926314496	B	\N	1	0.00	1	2025-07-17 07:56:16	2025-05-27 02:39:45	T10005	2025-05-27 02:39:45	T10005	2025-05-27 02:39:45	f	sys	\N	\N	\N	\N	\N	\N
 2846	160	1347590781568946176	null	\N	1	0.00	1	2025-07-17 07:54:00	2025-05-27 02:39:50	T10005	2025-05-27 02:39:50	T10005	2025-05-27 02:39:50	f	sys	\N	\N	\N	\N	\N	\N
 2847	160	1347591076692758528	null	\N	1	0.00	1	2025-05-27 08:58:26	2025-05-27 02:54:10	T10005	2025-05-27 02:54:10	T10005	2025-05-27 02:54:10	f	sys	\N	\N	\N	\N	\N	\N
@@ -64799,18 +64875,14 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 2926	160	1347593103703412736	null	\N	1	0.00	1	2025-05-27 08:58:27	2025-05-27 08:58:29	T10005	2025-05-27 08:58:29	T10005	2025-05-27 08:58:29	f	sys	\N	\N	\N	\N	\N	\N
 2927	160	1347597319226396672	null	\N	1	0.00	1	2025-05-27 08:58:31	2025-05-27 08:58:32	T10005	2025-05-27 08:58:32	T10005	2025-05-27 08:58:32	f	sys	\N	\N	\N	\N	\N	\N
 2928	160	1347597529637851136	null	\N	1	0.00	1	2025-05-27 08:58:31	2025-05-27 08:58:33	T10005	2025-05-27 08:58:33	T10005	2025-05-27 08:58:33	f	sys	\N	\N	\N	\N	\N	\N
+2814	158	1349021969382772736		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
+2817	158	1349022186173763584		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
 2929	160	1347597678464339968	null	\N	1	0.00	1	2025-05-27 08:58:32	2025-05-27 08:58:33	T10005	2025-05-27 08:58:33	T10005	2025-05-27 08:58:33	f	sys	\N	\N	\N	\N	\N	\N
 2930	160	1347598249258782720	null	\N	1	0.00	1	2025-05-27 08:58:33	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	f	sys	\N	\N	\N	\N	\N	\N
 2931	160	1347598378585952256	null	\N	1	0.00	1	2025-05-27 08:59:03	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	f	sys	\N	\N	\N	\N	\N	\N
 2932	160	1347598533217357824	null	\N	1	0.00	1	2025-05-27 08:59:00	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	f	sys	\N	\N	\N	\N	\N	\N
 2933	160	1347598674334715904	null	\N	1	0.00	1	2025-05-27 08:59:00	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	T10005	2025-05-27 08:58:34	f	sys	\N	\N	\N	\N	\N	\N
 2934	160	1347598873060839424	null	\N	1	0.00	1	2025-05-27 08:58:59	2025-05-27 08:58:35	T10005	2025-05-27 08:58:35	T10005	2025-05-27 08:58:35	f	sys	\N	\N	\N	\N	\N	\N
-3098	178	1348981630412394496		\N	1	\N	0	2025-06-24 03:40:33	2025-06-24 03:40:33	T10005	2025-06-24 03:40:33	T10005	2025-06-24 03:40:33	f	\N	\N	\N	\N	\N	\N	\N
-3105	178	1348981918615605248		\N	1	\N	0	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
-3109	178	1348983580256243712		\N	1	\N	0	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
-3113	178	1348984129055756288		\N	1	\N	0	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
-3117	178	1348984475350077440		\N	1	\N	0	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
-3121	178	1348984737284362240		\N	1	\N	0	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
 3226	182	1375438191963803648	\N	\N	1	0.00	1	2025-07-17 07:23:44	2025-08-13 09:12:15	T10005	2025-07-17 07:23:44	T10005	2025-08-13 09:12:15	f	sys	\N	\N	\N	\N	\N	\N
 3227	182	1375438687302717440	\N	\N	1	0.00	1	\N	2025-08-13 09:12:15	T10005	2025-07-17 07:23:48	T10005	2025-08-13 09:12:15	f	sys	\N	\N	\N	\N	\N	\N
 3228	182	1375439006350839808	\N	\N	1	0.00	1	\N	2025-08-13 09:12:15	T10005	2025-07-17 07:23:48	T10005	2025-08-13 09:12:15	f	sys	\N	\N	\N	\N	\N	\N
@@ -64841,7 +64913,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3258	182	1375477745181659136		\N	-1	\N	1	\N	2025-08-13 09:12:15	T10005	2025-07-17 07:23:48	T10005	2025-08-13 09:12:15	f		\N	\N	\N	\N	\N	\N
 3262	182	1375478424843456512		\N	-1	\N	1	\N	2025-08-13 09:12:15	T10005	2025-07-17 07:23:48	T10005	2025-08-13 09:12:15	f		\N	\N	\N	\N	\N	\N
 3265	182	1375479280636661760		\N	-1	\N	1	\N	2025-08-13 09:12:15	T10005	2025-07-17 07:23:49	T10005	2025-08-13 09:12:15	f		\N	\N	\N	\N	\N	\N
-3267	143	1348971409925345280		\N	1	\N	0	\N	2025-07-17 07:23:56	T10005	2025-07-17 07:23:56	T10005	2025-07-17 07:23:56	f		\N	\N	\N	\N	\N	\N
 3309	185	1347201780479561728	C	\N	1	0.00	1	2025-07-17 07:52:57	2025-07-17 07:24:14	T10005	2025-07-17 07:24:14	T10005	2025-10-30 11:30:30	f	sys	\N	\N	\N	学生选择的答案为C，但正确答案应为A。逻辑表达式(a==1)|(a!=1)无论a取何值都为真，因此正确答案是A。该答案错误。	\N	\N
 3310	185	1347248382355312640	B	\N	1	0.00	0	2025-07-17 07:53:03	2025-07-17 07:24:24	T10005	2025-07-17 07:24:24	T10005	2025-10-30 10:31:39	f	sys	\N	\N	\N	\N	\N	\N
 3311	185	1347248652653039616	A	\N	0	1.00	0	2025-07-17 07:53:05	2025-07-17 07:24:32	T10005	2025-07-17 07:24:32	T10005	2025-10-30 10:31:39	f	sys	\N	\N	\N	\N	\N	\N
@@ -64860,6 +64931,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3325	185	1347251959324872704	null	\N	1	0.00	1	2025-07-17 07:53:19	2025-07-17 07:53:46	T10005	2025-07-17 07:53:46	T10005	2025-10-30 11:30:39	f	sys	\N	\N	\N	学生未作答，无有效内容，无法体现对指针概念的理解。	\N	\N
 3326	185	1347252273801203712	null	\N	1	0.00	1	2025-07-17 07:53:19	2025-07-17 07:53:46	T10005	2025-07-17 07:53:46	T10005	2025-10-30 11:30:52	f	sys	\N	\N	\N	学生未作答，无有效内容可供评分。	\N	\N
 3327	185	1347254738537811968	null	\N	1	0.00	1	2025-07-17 07:53:18	2025-07-17 07:53:47	T10005	2025-07-17 07:53:47	T10005	2025-10-30 11:30:54	f	sys	\N	\N	\N	学生未作答，无有效内容。	\N	\N
+3105	178	1348981918615605248		\N	1	0.00	1	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
 3328	185	1347257394069114880	null	\N	1	0.00	1	2025-07-17 07:53:17	2025-07-17 07:53:48	T10005	2025-07-17 07:53:48	T10005	2025-10-30 11:31:08	f	sys	\N	\N	\N	学生未作答，无法判断其对知识点的掌握情况。	\N	\N
 3329	185	1347255032977952768	null	\N	1	0.00	0	2025-07-17 07:53:34	2025-07-17 07:53:49	T10005	2025-07-17 07:53:49	T10005	2025-10-30 10:31:43	f	sys	\N	\N	\N	\N	\N	\N
 3330	187	1347264440273342464	\N	\N	1	0.00	1	2025-07-17 07:54:45	2025-07-17 08:14:04	T10005	2025-07-17 07:54:45	T10005	2025-07-17 08:14:04	f	sys	\N	\N	\N	\N	\N	\N
@@ -64913,27 +64985,17 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 6543	473	1409953970687971328	A	\N	0	5.00	1	\N	2025-11-28 10:12:23	B20230102201	2025-10-22 19:00:42	B20230102201	2025-11-28 10:12:23	f	sys	\N	\N	\N	\N	\N	\N
 6544	473	1409953971673632768	C	\N	0	5.00	1	\N	2025-11-28 10:12:23	B20230102201	2025-10-22 19:00:42	B20230102201	2025-11-28 10:12:23	f	sys	\N	\N	\N	\N	\N	\N
 3465	197	1375476723478564864	<p><img src="../at-user-service/download/subject/resource?resource=/subject/b00d4518-eb23-4fd1-ac56-bcba70a452ad/20250808_130015.gif" alt="" width="692" height="388" /></p>\n<p>阿闪大大</p>\n<p>啊实打啊实打啊实打</p>	\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N		\N	\N	\N	\N
-3466	197	1375476006101585920		\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
 3467	197	1375477471285219328	<p>q2w3eqwe</p>	\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N		\N	\N	\N	\N
-3468	197	1375477471163584512		\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
-3471	197	1375477745181659136		\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
-3475	197	1375478424843456512		\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
+3468	197	1375477471163584512		\N	1	0.00	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
 3476	197	1375479280712159232	adsadsadas	\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N		\N	\N	\N	\N
 3477	197	1375479280779268096	asdasdadas	\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N		\N	\N	\N	\N
-3478	197	1375479280636661760		\N	1	\N	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
 3485	198	1347230095454113792	B	\N	1	\N	0	\N	2025-08-14 09:08:26	T10005	2025-08-14 09:08:26	T10005	2025-08-14 09:08:26	f		\N	\N	\N	\N	\N	\N
 3489	198	1347231711318118400	<p>qweqweqweqwewq</p>	\N	1	\N	0	\N	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	f		\N	\N	\N	\N	\N	\N
 3493	198	1347242514226221056	<p>qweqweqweqwe</p>	\N	1	\N	0	\N	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	f		\N	\N	\N	\N	\N	\N
 3499	198	1347244622312771584		\N	1	\N	0	\N	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	f		\N	\N	\N	\N	\N	\N
 3502	198	1347246515541905408		\N	1	\N	0	\N	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	T10005	2025-08-14 09:08:27	f		\N	\N	\N	\N	\N	\N
 3513	200	1347256800147279872	\N	\N	1	0.00	1	2025-08-26 07:25:47	2025-09-09 14:28:11	T10005	2025-08-26 07:25:47	T10005	2025-09-09 14:28:11	f	\N	\N	\N	\N	\N	\N	\N
-3514	201	1348988724486213632		\N	1	\N	0	2025-08-28 01:07:19	2025-08-28 01:07:19	T10005	2025-08-28 01:07:19	T10005	2025-08-28 01:07:19	f	\N	\N	\N	\N	\N	\N	\N
-3517	201	1348988815863320576		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
 3519	201	1348988859635077120		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
-3521	201	1349019088353103872		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
-3523	201	1349019190677344256		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
-3525	201	1349019259082248192		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
-3527	201	1349019330628685824		\N	1	\N	0	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
 3529	188	1349745633120096256	<p>俄文请问</p>	\N	1	0.00	1	2026-01-04 16:41:20	2025-09-09 14:27:15	T10005	2025-08-28 07:59:14	T10005	2025-09-09 14:27:15	f		\N	\N	\N	\N	\N	\N
 3530	188	1349745633061376000	<p>weqwe</p>	\N	1	0.00	1	2026-01-04 16:41:15	2025-09-09 14:27:15	T10005	2025-08-28 07:59:21	T10005	2025-09-09 14:27:15	f		\N	\N	\N	\N	\N	\N
 3531	188	1349745632910381056	<p>qweqwe</p>	\N	1	0.00	1	2026-01-04 16:41:12	2025-09-09 14:27:15	T10005	2025-08-28 07:59:27	T10005	2025-09-09 14:27:15	f		\N	\N	\N	\N	\N	\N
@@ -64947,12 +65009,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3539	188	1347595198800203776	C	\N	1	0.00	1	2026-01-04 16:37:19	2025-09-09 14:27:15	T10005	2025-08-29 03:04:35	T10005	2025-09-09 14:27:15	f		\N	\N	\N	\N	\N	\N
 3686	216	1409953814177517568	A	\N	1	0.00	1	\N	2025-11-27 08:47:41	T10005	2025-09-19 13:47:43	T10005	2025-11-27 08:47:41	f	sys	\N	\N	\N	\N	1	\N
 3687	216	1409953815909765120	B	\N	0	4.00	1	\N	2025-11-27 08:47:41	T10005	2025-09-19 13:47:43	T10005	2025-11-27 08:47:41	f	sys	\N	\N	\N	\N	1	\N
-3610	213	1348985559086927872		\N	1	\N	0	2025-09-08 15:33:01	2025-09-08 15:33:01	T10005	2025-09-08 15:33:01	T10005	2025-09-08 15:33:01	f	\N	\N	\N	\N	\N	\N	\N
-3617	213	1348986637769641984		\N	1	\N	0	\N	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	f		\N	\N	\N	\N	\N	\N
-3621	213	1348987462583717888		\N	1	\N	0	\N	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	f		\N	\N	\N	\N	\N	\N
-3625	213	1348987678527459328		\N	1	\N	0	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
-3629	213	1348988065909182464		\N	1	\N	0	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
-3633	213	1348988409686921216		\N	1	\N	0	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
 3635	198	1412848148820398080	asdasd	\N	1	\N	0	\N	2025-09-08 16:20:19	T10005	2025-09-08 16:20:19	T10005	2025-09-08 16:20:19	f		\N		\N	\N	\N	\N
 3637	214	1409953780283346944	B	\N	1	0.00	1	2025-09-11 10:30:43	2025-09-11 10:36:39	T10005	2025-09-11 10:30:43	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
 3638	214	1409953780476284928	D	\N	0	2.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
@@ -64974,6 +65030,19 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3654	214	1409953787757596672	错误	\N	0	1.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
 3655	214	1409953795034714112	B,C	\N	1	0.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
 3656	214	1409953795110211584	B,A	\N	1	0.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
+3475	197	1375478424843456512		\N	1	0.00	1	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
+3478	197	1375479280636661760		\N	1	0.00	0	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
+3514	201	1348988724486213632		\N	1	0.00	1	2025-08-28 01:07:19	2025-08-28 01:07:19	T10005	2025-08-28 01:07:19	T10005	2025-08-28 01:07:19	f	\N	\N	\N	\N	\N	\N	\N
+3517	201	1348988815863320576		\N	1	0.00	1	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
+3523	201	1349019190677344256		\N	1	0.00	1	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
+3525	201	1349019259082248192		\N	1	0.00	1	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
+3527	201	1349019330628685824		\N	1	0.00	1	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
+3610	213	1348985559086927872		\N	1	0.00	1	2025-09-08 15:33:01	2025-09-08 15:33:01	T10005	2025-09-08 15:33:01	T10005	2025-09-08 15:33:01	f	\N	\N	\N	\N	\N	\N	\N
+3617	213	1348986637769641984		\N	1	0.00	1	\N	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	f		\N	\N	\N	\N	\N	\N
+3621	213	1348987462583717888		\N	1	0.00	1	\N	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	T10005	2025-09-08 15:33:03	f		\N	\N	\N	\N	\N	\N
+3625	213	1348987678527459328		\N	1	0.00	1	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
+3629	213	1348988065909182464		\N	1	0.00	1	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
+3633	213	1348988409686921216		\N	1	0.00	1	\N	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	T10005	2025-09-08 15:33:04	f		\N	\N	\N	\N	\N	\N
 3657	214	1409953795215069184	B,C	\N	1	0.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
 3658	214	1409953795307343872	B,A	\N	0	2.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
 3659	214	1409953795416395776	A,B	\N	1	0.00	1	\N	\N	T10005	2025-09-11 10:36:39	T10005	2025-09-11 10:36:39	f	sys	\N	\N	\N	\N	\N	\N
@@ -65011,6 +65080,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3702	219	1409953815909765120	C	\N	1	0.00	1	\N	2025-10-10 16:08:37	B20220101120	2025-09-19 14:50:59	B20220101120	2025-10-10 16:08:37	f	sys	\N	\N	\N	\N	\N	\N
 3703	219	1409953786457362432	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/8a970a26-42f8-4318-9fe6-28e94e45ac50/A2AAC67305FACFDADC160CC55261D508.png" alt="" width="1169" height="2532" /><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/dbd4b7e9-60fc-43c0-9de6-1bbbd9e5c577/07D8AE54947E0B9C89297EA88F016F99.png" alt="" width="1920" height="886" /></p>	\N	0	16.00	1	\N	2025-10-10 16:08:37	B20220101120	2025-09-19 14:50:59	Z20200814	2025-11-20 10:43:44	f	Z20200814	\N	\N	\N	学生画出了单道和多道程序运行的时间关系图，单道程序图清晰展示了程序A、B、C的顺序执行，标注了CPU和I/O时间；多道程序图也基本正确，体现了CPU和I/O设备的并行利用。完成时间计算部分，单道程序总时间计算正确，多道程序非立即抢占式总时间计算正确，但立即抢占式总时间计算错误，且过程解释不够清晰。总体理解正确，但细节和计算过程有待完善。	2	\N
 3704	219	1409953807139475457	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/509d4f5c-013d-47dc-b987-ac555a75e38b/60F17188DCBD5301327A8677989F37AF.png" alt="" width="1169" height="2532" /></p>	\N	0	18.00	1	\N	2025-10-10 16:08:37	B20220101120	2025-09-19 14:50:59	Z20200814	2025-11-19 21:06:48	f	Z20200814	\N	\N	\N	学生作答中的状态转换图完整且正确，三种状态（运行、就绪、阻塞）及其转换箭头均清晰标出，方向正确。转换原因描述基本准确：运行到就绪（时间片用完、中断等）、运行到阻塞（请求I/O、等待资源）、就绪到运行（CPU调度）、阻塞到就绪（事件发生）的解释均合理。部分描述可更精确，如运行到就绪的转换原因可补充‘更高优先级进程进入就绪队列’，但整体得分较高。	2	\N
+18279	1263	1576923241786773504	int j = i + 1; // T3 迟到写入探针int i;	javascript	1	\N	0	2026-12-07 13:04:23.776	2026-12-07 13:23:53.852	T10016	2026-12-07 13:04:23.776	T10016	2026-12-07 13:23:53.853	f		\N	\N	\N	\N	\N	
 3705	219	1409953807663763456	<p>&nbsp; <img src="http://24.233.1.135:9000/at-exam/student_work/43/38044ea2abe2809e3c725dba55e91e00.png" alt="" width="1169" height="2532" /></p>	\N	0	18.00	1	\N	2025-10-10 16:08:37	B20220101120	2025-09-19 14:50:59	Z20200814	2025-11-19 21:08:03	f	Z20200814	\N	\N	\N	学生作答内容正确，准确比较了进程与线程的核心概念和差异。回答条理清晰，语言简洁，逻辑性强。在核心概念理解方面，正确指出了进程和线程都是并发执行的基本单位，都具有就绪、执行、阻塞等状态，并提及了资源分配和调度单位的差异。在差异比较方面，清晰描述了并发粒度、资源拥有量和管理开销的差异。表达清晰度方面，回答组织良好，逻辑性强。仅在描述管理开销时，未明确指出进程间通信复杂，线程间通信方便，但整体表达已足够清晰，故适当放宽扣分。	2	\N
 3706	217	1409953784007888896	B	\N	0	4.00	1	\N	2025-11-14 22:22:35	B20230101538	2025-09-19 14:52:55	B20230101538	2025-11-14 22:22:35	f	sys	\N	\N	\N	\N	\N	\N
 3707	217	1409953784678977536	C	\N	0	4.00	1	\N	2025-11-14 22:22:35	B20230101538	2025-09-19 14:52:55	B20230101538	2025-11-14 22:22:35	f	sys	\N	\N	\N	\N	\N	\N
@@ -65039,6 +65109,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3729	222	1409953815909765120	B	\N	0	4.00	1	\N	2025-11-14 15:34:57	B20230302324	2025-09-19 14:56:29	B20230302324	2025-11-14 15:34:57	f	sys	\N	\N	\N	\N	\N	\N
 3730	222	1409953786457362432	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/9cd55276-626c-4185-ad33-57492523d390/IMG_20250924_154301.jpg" alt="" width="448" height="617" /></p>	\N	1	17.00	1	\N	2025-11-14 15:34:57	B20230302324	2025-09-19 14:56:29	Z20200814	2025-11-19 12:05:10	f	Z20200814	\N	\N	\N	学生作答中，时间关系图绘制清晰，单道和多道程序的执行顺序及CPU和I/O时间段标注准确，体现了对单道和多道程序运行机制的理解。完成时间计算中，单道程序总时间计算正确，多道程序非立即抢占式和立即抢占式总时间计算过程清晰，解释合理。图示部分略有不足，未完全区分立即抢占和非立即抢占的时间关系图，但整体表现良好，故给予16分。	\N	\N
 3731	222	1409953807139475457	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/4f6502e8-4e8e-4ee4-9fca-0c07255e3437/IMG_20250924_154351.jpg" alt="" width="448" height="532" /></p>	\N	0	18.00	1	\N	2025-11-14 15:34:57	B20230302324	2025-09-19 14:56:29	B20230302324	2025-11-20 01:07:26	f		\N	\N	\N	学生作答中状态转换图完整，三种状态（运行、就绪、阻塞）及其箭头方向正确，状态名称无误。转换条件1（运行→就绪）准确描述了时间片用完、更高优先级进程进入就绪队列、发生中断等条件，描述清晰且完整。转换条件2（运行→阻塞）准确描述了进程请求I/O、等待资源等条件，描述清晰。转换条件3（就绪→运行及阻塞→就绪）准确描述了CPU调度和事件发生等条件，描述清晰。图中转换逻辑正确，文字描述与图一致，表达清晰，逻辑性强。整体作答符合要求，得分较高。	1	\N
+18280	1264	1426533340340686848		\N	1	\N	0	2026-12-07 14:53:18.544	2026-12-07 14:53:18.544	T10016	2026-12-07 14:53:18.544	T10016	2026-12-07 14:53:18.544	f		\N	\N	\N	\N	\N	\N
 3732	222	1409953807663763456	<p><img src="at-user-service/download/subject/resource?resource=http://24.233.1.135:9000/at-exam/default/64/ed3851f5997661b032eeec3a96714cbd.jpg" alt="" /><img src="http://24.233.1.135:9000/at-exam/student_work/223/a72e422862c37f8147f4aea5c7413d19.jpg" alt="" width="449" height="511" /><img src="at-user-service/download/subject/resource?resource=http://24.233.1.135:9000/at-exam/default/229/a5abe1efd73f6f44bf3b070e79fa36cb.jpg" alt="" /></p>	\N	0	18.00	1	\N	2025-11-14 15:34:57	B20230302324	2025-09-19 14:56:29	B20230302324	2025-11-20 01:08:58	f		\N	\N	\N	学生作答内容中，文字部分对进程与线程的核心概念理解正确，能够指出两者都是并发执行的基本单位，且都具有就绪、执行、阻塞等状态，生命周期和同步机制类似。同时，学生清晰区分了进程是资源分配的基本单位，线程是调度的基本单位，这一点表达得当。在差异比较方面，学生描述了并发粒度差异，指出线程的并发粒度更细，同一进程内的线程可以并发执行，带来更好的并发性；描述了资源拥有量差异，指出进程拥有独立的资源，线程共享进程的资源，线程本身不拥有资源；描述了管理开销差异，指出进程创建/销毁/切换开销大，线程创建/销毁/切换开销小，进程间通信复杂，线程间通信方便。这些内容都准确且条理清晰。图片部分展示了进程与线程的对比表格，与文字内容相辅相成，进一步强化了比较的逻辑性。整体表达清晰，语言简洁明了，逻辑性强，符合题目要求。	1	\N
 3733	223	1409953782825095168	A	\N	0	4.00	1	2025-09-19 14:56:56	2025-10-10 15:45:30	B20230202330	2025-09-19 14:56:56	B20230202330	2025-10-10 15:45:30	f	sys	\N	\N	\N	\N	\N	\N
 3734	224	1409953782825095168	A	\N	0	4.00	1	2025-09-19 14:58:33	2025-10-11 14:50:09	B20230102223	2025-09-19 14:58:33	B20230102223	2025-10-11 14:50:09	f	sys	\N	\N	\N	\N	\N	\N
@@ -65071,6 +65142,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3759	218	1409953813447708672	C	\N	0	4.00	1	\N	2025-10-10 15:49:21	B20230101630	2025-09-19 15:41:25	B20230101630	2025-10-10 15:49:21	f	sys	\N	\N	\N	\N	\N	\N
 3760	218	1409953814177517568	C	\N	0	4.00	1	\N	2025-10-10 15:49:21	B20230101630	2025-09-19 15:41:25	B20230101630	2025-10-10 15:49:21	f	sys	\N	\N	\N	\N	\N	\N
 3761	218	1409953815909765120	B	\N	0	4.00	1	\N	2025-10-10 15:49:21	B20230101630	2025-09-19 15:41:25	B20230101630	2025-10-10 15:49:21	f	sys	\N	\N	\N	\N	\N	\N
+18282	1264	1444811905230311424	console.log("E2E-dirty-D2")	javascript	1	\N	0	\N	2026-12-07 15:00:34.381	T10016	2026-12-07 15:00:34.381	T10016	2026-12-07 15:00:34.381	f		\N		\N	\N	\N	\N
 3762	218	1409953786457362432	<p><img src="&quot;C:\\Users\\86183\\Desktop\\微信图片_20250924163505.jpg&quot;" alt="" /><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/480386f0-b36d-4101-a496-bef470fe19e2/微信图片_20250924163505.jpg" alt="" width="1080" height="1920" /><img src="&quot;C:\\Users\\86183\\Desktop\\微信图片_20250924163505.jpg&quot;" alt="" /></p>	\N	1	16.00	1	\N	2025-10-10 15:49:21	B20230101630	2025-09-19 15:41:25	Z20200814	2025-11-19 12:03:53	f	Z20200814	\N	\N	\N	学生作答中，时间关系图绘制基本正确，能够体现单道和多道程序的执行顺序及CPU和I/O设备的利用情况，但多道程序运行的时间关系图中抢占方式未完全准确，酌情扣分。完成时间计算部分，正确计算了单道程序运行的总时间，但多道程序运行的总时间计算过程不够清晰，且未给出简要解释，扣分较多。整体作答较为完整，但细节处理和表达逻辑性有待提高。	2	\N
 3763	218	1409953807139475457	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/2637a215-6341-4a45-8980-3b9b16e7afe8/2.jpg" alt="" width="1080" height="1920" /></p>	\N	0	18.00	1	\N	2025-10-10 15:49:21	B20230101630	2025-09-19 15:41:25	B20230101630	2025-11-19 21:41:23	f	\N	\N	\N	\N	学生作答中的状态转换图完整，准确标出了运行、就绪和阻塞三种状态。转换原因描述基本正确，但运行到就绪的转换条件中缺少对中断的描述，且运行到阻塞的转换条件中未提及进程请求I/O；就绪到运行和阻塞到就绪的转换原因描述正确。整体表达清晰，逻辑性较强。	2	\N
 6495	495	1409953906796138496	<p><img src="http://24.233.1.135:9000/at-exam/student_work/230/f26eee884e8fbd2641638c2b6c590626.jpg" alt="" width="382" height="287" /></p>	\N	0	20.00	1	\N	2025-11-14 15:38:32	B20230302432	2025-10-22 14:47:52	B20230302432	2025-11-23 15:26:45	f		\N		\N	学生作答完全正确，对首次适应算法的理解准确，所有可能的装入次序均列出无误，且所选装入次序的描述清晰、完整，内存格局描述准确。	1	\N
@@ -65229,6 +65301,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 3915	220	1409953813447708672	C	\N	0	4.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	B20230302327	2025-10-10 15:49:26	f	sys	\N	\N	\N	\N	\N	\N
 3916	220	1409953814177517568	C	\N	0	4.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	B20230302327	2025-10-10 15:49:26	f	sys	\N	\N	\N	\N	\N	\N
 3917	220	1409953815909765120	B	\N	0	4.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	B20230302327	2025-10-10 15:49:26	f	sys	\N	\N	\N	\N	\N	\N
+18281	1264	1444811905310003200	<p>E2E-dirty-E3</p>		1	\N	0	\N	2026-12-07 15:00:34.375	T10016	2026-12-07 15:00:34.375	T10016	2026-12-07 15:00:34.375	f		\N		\N	\N	\N	\N
 3918	220	1409953786457362432	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/f2d1ceae-705d-4cf1-8e95-835ac85fcfd3/image.jpg" alt="" width="450" height="520" /></p>	\N	0	16.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	B20230302327	2025-11-20 01:16:59	f	\N	\N	\N	\N	学生作答中，时间关系图绘制清晰，单道和多道程序运行的时间关系均正确，且计算出完成时间。单道程序运行时间计算正确，多道程序运行时间计算也准确。图示中体现了CPU和I/O设备的利用情况，但未完全区分立即抢占和非立即抢占方式，故未加分。整体作答较好，理解正确，表达清晰，但细节处理可更完善。	1	\N
 3919	220	1409953807139475457	<p><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/6d2d9c5d-54d6-46f4-8fde-fd0b3cd0f742/image.jpg" alt="" /><img src="http://ccsu101.gkcns.com/at-user-service/download/subject/resource?resource=/subject/d3c23e52-59e5-4b55-ae96-23ab1a36b32d/image.jpg" alt="" /></p>	\N	1	17.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	Z20200814	2025-11-19 12:05:21	f	Z20200814	\N	\N	\N	状态图基本正确，三种状态及箭头方向无误；文字部分写出了运行→就绪（时间片完）、运行→阻塞（I/O请求）、阻塞→就绪（事件完成）、就绪→运行（CPU调度）四个关键转换，但缺少阻塞→运行的直接描述，且未提及“更高优先级抢占”等常见原因，故扣4分。	\N	\N
 3920	220	1409953807663763456	<p><img src="http://24.233.1.135:9000/at-exam/student_work/137/2a85f27e7a4c0bbe3066b07627364a34.jpg" alt="" width="450" height="520" /></p>	\N	0	18.00	1	\N	2025-10-10 15:49:26	B20230302327	2025-09-19 15:45:41	B20230302327	2025-11-20 01:18:05	f	\N	\N	\N	\N	学生作答内容正确理解了进程与线程的核心概念，能够区分两者在资源分配和调度上的不同，且对并发粒度、资源拥有量和管理开销的差异进行了清晰的比较。回答条理清晰，语言简洁，逻辑性强，符合题目要求。仅在表达上略显不足，未完全涵盖所有要点，但整体表现优秀，故给予高分。	1	\N
@@ -66457,6 +66530,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 5127	331	1409953853218099200	A	\N	0	5.00	1	\N	2025-10-17 15:43:01	B20230502132	2025-10-11 13:58:38	B20230502132	2025-10-17 15:43:01	f	sys	\N	\N	\N	\N	\N	\N
 5128	331	1409953846058422272	<p><img src="http://24.233.1.135:9000/at-exam/student_work/39/9d9312c077b6a39a066aa72a98725845.jpg" alt="" width="369" height="492" /></p>	\N	0	15.00	1	\N	2025-10-17 15:43:01	B20230502132	2025-10-11 13:58:38	B20230502132	2025-11-23 02:32:32	f		\N		\N	学生作答完整，各算法执行顺序、周转时间、带权周转时间计算正确，且对SJF算法的最优性有正确结论。	1	\N
 5129	331	1409953842421960704	<p><img src="http://24.233.1.135:9000/at-exam/student_work/59/87333956279ef6f25827cb7816521c30.jpg" alt="" width="369" height="492" /></p>	\N	0	15.00	1	\N	2025-10-17 15:43:01	B20230502132	2025-10-11 13:58:38	B20230502132	2025-11-23 02:31:22	f		\N		\N	学生作答内容完整，Need矩阵正确，系统处于安全状态，请求(0,4,2,0)可被满足。	1	\N
+18288	1267	7533504571423862649	<p>#include &lt;stdio.h&gt; 从系统指定目录搜索；#include "stdio.h" 先从当前源文件目录搜索，找不到再走系统目录。</p>	\N	1	\N	0	2026-12-08 09:03:22	2026-12-08 09:03:05.166	T10016	2026-12-08 09:03:05.167	T10016	2026-12-08 09:03:05.166	f		\N	\N	\N	\N	\N	\N
 5130	331	1409954229237452800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/1/907417e8e4df3c4783363bf7cb4d06a1.jpg" alt="" width="369" height="492" /></p>	\N	0	10.00	1	\N	2025-10-17 15:43:01	B20230502132	2025-10-11 13:58:38	B20230502132	2025-11-23 02:34:12	f		\N		\N	学生正确使用了记录型信号量，通过设置Sm信号量限制同时进餐哲学家数量，有效避免了死锁。同时，为每根筷子设置独立信号量chopstick[i]，正确实现了对单个资源的互斥访问。算法逻辑清晰，伪代码描述准确，完全符合题目要求。	1	\N
 5131	331	1409953876534235136	<p><img src="http://24.233.1.135:9000/at-exam/student_work/142/df6d91e0c5176614675cc43aaa5cf598.jpg" alt="" /></p>	\N	1	18.00	1	\N	2025-10-17 15:43:01	B20230502132	2025-10-11 13:58:38	B20230502132	2025-11-23 02:33:14	f		\N		\N	学生作答基本正确，对P1、P2、P3的同步机制描述清晰，信号量设计合理，但缺少对互斥锁的说明，可适当扣分。	1	\N
 5132	339	1409953842140942336	A	\N	1	5.00	1	2025-10-11 14:01:26	2025-10-11 14:01:26	B20230302406	2025-10-11 14:01:26	B20230302406	2025-11-13 23:49:03	f	\N	\N	\N	\N	答案正确，选择A（先来先服务）符合相同优先级进程的标准调度次序。	\N	\N
@@ -66613,6 +66687,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 5302	345	1409953853218099200	A	\N	0	5.00	1	\N	2025-10-17 16:13:10	B20220101120	2025-10-11 14:40:49	B20220101120	2025-10-17 16:13:10	f	sys	\N	\N	\N	\N	\N	\N
 5303	345	1409953846058422272	<p><img src="http://24.233.1.135:9000/at-exam/student_work/226/22e84ddf27f4d0656063e5f65d0e1cff.png" alt="" width="1169" height="2532" /></p>\n<p>&nbsp;</p>\n<p><img src="http://24.233.1.135:9000/at-exam/student_work/121/c15245e752363e3383f8b51e1a1ee0c5.png" alt="" width="1169" height="2532" /></p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>	\N	0	15.00	1	\N	2025-10-17 16:13:10	B20220101120	2025-10-11 14:40:49	B20220101120	2025-11-23 01:07:30	f		\N		\N	学生作答内容完整，对每种调度算法的执行顺序、周转时间、带权周转时间均正确计算，且结果与标准答案一致。同时，作答结构清晰，计算过程和结果展示明确，符合题目要求。特别指出，SJF算法具有最短的平均周转时间，符合题设结论。	1	\N
 5366	371	1409953850651185152	B	\N	0	5.00	1	\N	2025-10-17 15:42:53	B20230302317	2025-10-11 14:51:39	B20230302317	2025-10-17 15:42:53	f	sys	\N	\N	\N	\N	\N	\N
+18289	1267	7533499844845896260	#include <stdio.h>\r\n#include "utils.h"\r\n\r\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\r\nint main(void)\r\n{\r\n    int a, b;\r\n    scanf("%d %d", &a, &b);\r\n\r\n    return 0;\r\n}\r\n	c	1	\N	0	2026-12-08 09:06:06	2026-12-08 09:05:05.407	T10016	2026-12-08 09:05:05.407	T10016	2026-12-08 09:05:05.407	f		\N	\N	\N	\N	\N	
 5280	352	1409953846058422272	<p class="p1"><span class="s1"><img src="http://24.233.1.135:9000/at-exam/student_work/78/0530952d279125ff7be9bf6391f1d544.jpeg" alt="" width="402" height="348" />1.FCFS(先来先服务)调度算法:</span></p>\n<p class="p1"><span class="s1">作业按照到达的顺序执行，所以作业的执行顺序为:1、2、3、4、5。</span></p>\n<p class="p1"><span class="s1">平均周转时间:T= 3.8</span></p>\n<p class="p1"><span class="s1">2.RR(时间片为1)调度算法:</span></p>\n<p class="p1"><span class="s1">作业按照到达顺序分配时间片，当一个作业的时间片用完时，将CPU分配给下一个作业。所以作业的执行顺序为:1、2、1、3、1、4、1、5。</span></p>\n<p class="p1"><span class="s1">平均周转时间:T&asymp;4.2</span></p>\n<p class="p1"><span class="s1">3.SJF(短作业优先)调度算法:</span></p>\n<p class="p1"><span class="s1">作业按照计算时间长短优先执行，所以作业的执行顺序为:2、1、3、4、5。</span></p>\n<p class="p1"><span class="s1">平均周转时间:T1= 2.4</span></p>\n<p class="p1"><span class="s1">4.非抢占式优先级调度算法:</span></p>\n<p class="p1"><span class="s1">作业按照优先级顺序执行，所以作业的执行顺序为:1、2、3、4、5。</span></p>\n<p class="p1"><span class="s1">平均周转时间:T= 3.8</span></p>	\N	1	10.00	1	\N	2025-10-17 15:44:41	B20230104124	2025-10-11 14:16:05	B20230104124	2025-11-23 02:44:01	f	\N	\N		\N	学生作答中FCFS、RR、SJF、非抢占式优先级算法的执行顺序、周转时间、带权周转时间计算均有错误，但整体思路基本清晰，能正确描述调度过程，酌情给分。	1	\N
 5281	352	1409953842421960704	<p><img src="http://24.233.1.135:9000/at-exam/student_work/229/a80fc8ec76d60e9783ce70856d4bd410.jpeg" alt="" width="402" height="297" /></p>	\N	0	15.00	1	\N	2025-10-17 15:44:41	B20230104124	2025-10-11 14:16:05	B20230104124	2025-11-23 02:42:46	f	\N	\N		\N	学生作答完整，Need矩阵正确，系统安全状态判断正确，请求分析正确，安全序列存在，符合所有评分标准。	1	\N
 5282	352	1409954229237452800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/98/20510943938ec8ca618dc8aa47f466db.jpeg" alt="" width="402" height="536" />Semaphore chopstick[5]; // 初始值均为1<br />Semaphore Sm = 4; &nbsp; &nbsp; &nbsp; &nbsp; // 初始值为4</p>\n<p>void philosopher(int i) {<br />&nbsp; &nbsp; while (true) {<br />&nbsp; &nbsp; &nbsp; &nbsp; think();<br />&nbsp; &nbsp; &nbsp; &nbsp; wait(Sm);<br />&nbsp; &nbsp; &nbsp; &nbsp; wait(chopstick[i]);<br />&nbsp; &nbsp; &nbsp; &nbsp; wait(chopstick[(i + 1) % 5]);<br />&nbsp; &nbsp; &nbsp; &nbsp; eat();<br />&nbsp; &nbsp; &nbsp; &nbsp; signal(chopstick[(i + 1) % 5]);<br />&nbsp; &nbsp; &nbsp; &nbsp; signal(chopstick[i]);<br />&nbsp; &nbsp; &nbsp; &nbsp; signal(Sm);<br />&nbsp; &nbsp; }<br />}</p>	\N	0	10.00	1	\N	2025-10-17 15:44:41	B20230104124	2025-10-11 14:16:05	B20230104124	2025-11-23 02:45:25	f	\N	\N		\N	算法正确，使用记录型信号量Sm限制同时进餐的哲学家数量，有效避免死锁；同时为每根筷子设置信号量chopstick[i]，实现对单个资源的互斥访问。代码逻辑清晰，关键步骤（请求资源、释放资源）表达准确。	1	\N
@@ -72565,6 +72640,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17365	1171	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/101/43e44e89796368c850c4a0013c8fd125.webp" alt="" width="567" height="136" /></p>	\N	0	5.00	1	\N	2026-05-28 14:44:16	B20240302319	2026-05-28 14:12:23	B20240302319	2026-05-31 15:18:55	f		\N		\N	回答完全正确。准确计算了逻辑盘块号（17）和块内偏移量（592），正确判断了索引层级并计算出索引块内偏移（17-10=7），最终得出的物理盘块号（633）和块内偏移量（592）均正确。	1	\N
 14431	1000	1409953906796138496		\N	1	0.00	1	\N	2026-05-06 17:25:37	B20240101327	2026-05-06 17:25:37	Z20200814	2026-05-31 00:03:10	f	Z20200814	\N	\N	\N	未作答	\N	\N
 13725	915	1409953876534235136	<p><img src="http://24.233.1.135:9000/at-exam/student_work/86/04045a9a903a14c5d0aaa73497e14791.webp" alt="" width="412" height="309" /></p>	\N	0	18.00	1	\N	2026-04-23 14:58:57	B20240302309	2026-04-01 08:51:42	B20240302309	2026-05-22 01:15:47	f		\N	\N	\N	得分18/20。同步关系分析准确，清晰描述了P1→P2与P2→P3的生产者-消费者协作关系（5分）；信号量定义与初始化正确，empty1=1, full1=0, empty2=1, full2=0设置合理（5分）；算法实现逻辑基本正确，各进程P/V操作位置恰当，能有效控制同步与避免死锁（8分）。扣分点：P2进程中两处V操作顺序虽不影响正确性，但书写略显不规范，酌情扣2分。整体作答符合课程要求，给予良好评级。	1	\N
+18292	1269	7533504571423862649		\N	1	\N	0	2026-12-08 10:05:32	2026-12-08 10:02:31.734	T10016	2026-12-08 10:02:31.734	T10016	2026-12-08 10:02:31.734	f		\N	\N	\N	\N	\N	\N
+18294	1270	7533504571423862649		\N	1	\N	0	2026-12-08 10:08:50	2026-12-08 10:05:49.707	T10016	2026-12-08 10:05:49.707	T10016	2026-12-08 10:05:49.707	f		\N	\N	\N	\N	\N	\N
 11836	772	1443921790916235264	<ol>\n<li>磁盘的容量计算 磁盘的容量可以通过以下公式计算： 磁盘容量=盘片数&times;磁道数&times;扇区数&times;扇区大小 磁盘容量=盘片数&times;磁道数&times;扇区数&times;扇区大小 假设每个扇区的大小为&nbsp;512字节（这是常见的扇区大小），则： 磁盘容量=8&times;200&times;128&times;512&thinsp;字节 磁盘容量=8&times;200&times;128&times;512字节 计算步骤： 计算每个盘片的容量： 200&times;128&times;512=200&times;65,536=13,107,200&thinsp;字节 200&times;128&times;512=200&times;65,536=13,107,200字节 计算整个磁盘的容量： 8&times;13,107,200=104,857,600&thinsp;字节 8&times;13,107,200=104,857,600字节 将字节转换为更常见的单位（如GB）： 104,857,600&thinsp;字节=104.8576&thinsp;MB&asymp;0.1049&thinsp;GB 104,857,600字节=104.8576MB&asymp;0.1049GB 因此，磁盘的容量约为&nbsp;0.1049 GB。</li>\n<li>磁盘的平均寻道时间 平均寻道时间是指磁头从当前位置移动到目标磁道所需的平均时间。假设磁头的移动是随机的，且磁道数为200个，则平均需要移动的磁道数为： 平均移动磁道数=总磁道数3=2003&asymp;66.67&thinsp;磁道 平均移动磁道数= 3 总磁道数</li>\n</ol>\n<p>= 3 200</p>\n<p>&asymp;66.67磁道 已知磁头移动一个磁道的时间为&nbsp;0.02 ms，因此平均寻道时间为： 平均寻道时间=66.67&times;0.02=1.3334&thinsp;ms 平均寻道时间=66.67&times;0.02=1.3334ms 因此，磁盘的平均寻道时间约为&nbsp;1.33 ms。 总结 磁盘的容量约为&nbsp;0.1049 GB。 磁盘的平均寻道时间约为&nbsp;1.33 ms。</p>	\N	0	5.00	1	\N	\N	B20230302321	2025-12-10 19:00:16	Z20200814	2025-12-15 08:10:26	f	Z20200814	\N				1	\N
 11837	607	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/213/f618b46bdeea9fd6a25263b1f54ef123.jpg" alt="" width="768" height="1024" /></p>	\N	1	8.00	1	\N	\N	B20230302428	2025-12-10 19:03:20	Z20200814	2025-12-15 08:22:06	f	Z20200814	\N			学生未作答或答案与磁盘容量计算无关	1	\N
 11838	716	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/193/8065a302856307cf75b9f7378e7a870e.jpg" alt="" width="980" height="735" /></p>	\N	1	10.00	1	\N	\N	B20230302312	2025-12-10 19:18:16	Z20200814	2025-12-15 08:06:57	f	Z20200814	\N			学生作答内容完整，磁盘容量计算正确，单位换算准确；平均寻道时间计算公式正确，结果合理，符合题目要求。	1	\N
@@ -72718,15 +72795,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 12239	188	1349745632566448128	<p>weq</p>	\N	1	\N	0	2026-01-04 16:40:37	2026-01-04 16:40:35	T10005	2026-01-04 16:40:35	T10005	2026-01-04 16:40:35	f		\N	\N	\N	\N	\N	\N
 12240	188	1349745632696471552	<p>weqwe</p>	\N	1	\N	0	2026-01-04 16:41:08	2026-01-04 16:40:37	T10005	2026-01-04 16:40:37	T10005	2026-01-04 16:40:37	f		\N	\N	\N	\N	\N	\N
 12261	200	1348969582521618432		\N	1	\N	0	\N	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	f		\N	\N	\N	\N	\N	\N
-12263	200	1348969774884982784		\N	1	\N	0	\N	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	f		\N	\N	\N	\N	\N	\N
-12265	200	1348970075385892864		\N	1	\N	0	\N	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	f		\N	\N	\N	\N	\N	\N
 12266	800	1347590544926314496	A	\N	1	\N	0	2026-01-05 16:41:42	2026-01-05 16:41:38	T10005	2026-01-05 16:41:38	T10005	2026-01-05 16:41:38	f	\N	\N	\N	\N	\N	\N	\N
 12267	800	1347590781568946176	B	\N	1	\N	0	2026-01-05 16:41:45	2026-01-05 16:41:45	T10005	2026-01-05 16:41:45	T10005	2026-01-05 16:41:45	f		\N	\N	\N	\N	\N	\N
 12268	800	1347591076692758528	A	\N	1	\N	0	2026-01-05 16:41:51	2026-01-05 16:41:51	T10005	2026-01-05 16:41:51	T10005	2026-01-05 16:41:51	f		\N	\N	\N	\N	\N	\N
-12392	807	1409954229380059136		\N	1	\N	0	\N	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	f		\N	\N	\N	\N	\N	\N
-12395	807	1409954229405224960		\N	1	\N	0	\N	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	f		\N	\N	\N	\N	\N	\N
-12398	808	1409954229380059136		\N	1	\N	0	\N	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	f		\N	\N	\N	\N	\N	\N
-12401	808	1409954229405224960		\N	1	\N	0	\N	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	f		\N	\N	\N	\N	\N	\N
 12402	809	1409953781663272960	<p>完成3个作业的最短时间为 17 ms。</p>\n<p>调度时让CPU、输入、输出设备并行工作，按输入、计算、输出顺序执行，总耗时为 2+3+4+4+4=17 ms。</p>	\N	1	\N	0	2026-03-12 16:38:46	2026-03-12 16:42:45	B20240501135	2026-03-12 16:38:46	B20240501135	2026-03-12 16:42:45	f		\N	\N	\N	\N	\N	\N
 12449	812	1443921951620993024	<p>5000：块号9，偏移392</p>\n<p>15000：块号29，偏移152</p>\n<p>150000：块号292，偏移496</p>	\N	1	\N	0	\N	\N	B20241201206	2026-03-12 20:09:57	B20241201206	2026-03-12 20:09:57	f	\N	\N		\N	\N	\N	\N
 12403	809	1443928616424574976	<p>FAT占用：磁盘共2个块，FAT表项需1位，取1字节，故FAT占用2字节。</p>\n<p>文件A链接：FAT中11&rarr;12&rarr;16&rarr;14&rarr;EOF，数据区块11指向12，12指向16，16指向14，14为尾块。</p>	\N	1	\N	0	\N	\N	B20240501135	2026-03-12 16:42:45	B20240501135	2026-03-12 16:42:45	f	\N	\N		\N	\N	\N	\N
@@ -72736,49 +72807,51 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 12407	809	1409954229405224960		\N	-1	\N	0	\N	\N	B20240501135	2026-03-12 16:42:45	B20240501135	2026-03-12 16:42:45	f	\N	\N	\N	\N	\N	\N	\N
 12408	810	1409953781663272960	<p>2+3+4+4+4=17ms</p>	\N	1	\N	0	2026-03-12 16:44:33	2026-03-12 16:55:20	B20240501135	2026-03-12 16:44:33	B20240501135	2026-03-12 16:55:20	f		\N	\N	\N	\N	\N	\N
 12409	811	1409953781663272960	<p>输入：2&times;3=6</p>\n<p>计算：3&times;3=9</p>\n<p>输出：4&times;3=12</p>\n<p>流水线总时间＝第一个作业总时间+后续作业的最大阶段时间&times;（作业数-1）＝13ms</p>	\N	1	\N	0	2026-03-12 16:45:41	2026-03-12 22:51:06	B20240302404	2026-03-12 16:45:41	B20240302404	2026-03-12 22:51:06	f		\N	\N	\N	\N	\N	\N
-12411	811	1409954229380059136		\N	-1	\N	0	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N	\N	\N	\N	\N	\N
 14731	966	1409953842421960704	\N	\N	1	0.00	1	2026-05-07 14:45:04	\N	Z20200814	2026-05-07 14:45:04	Z20200814	2026-05-22 04:43:50	f	\N	\N	\N	\N	未作答	\N	\N
 12412	811	1443921951620993024	<p>5000：直接地址第九项，块内偏移412B</p>\n<p>15000：一次间址第十九项，块内偏移152B</p>\n<p>15000：二次间址，一次间址第112项，块内偏移416B</p>	\N	1	\N	0	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N		\N	\N	\N	\N
 12413	811	1443921951662936064	<p>最少需要访问一次磁盘，最多需要访问四次磁盘</p>	\N	1	\N	0	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N		\N	\N	\N	\N
-12414	811	1409954229405224960		\N	-1	\N	0	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N	\N	\N	\N	\N	\N
 12415	812	1409953781663272960	<p>17ms</p>	\N	1	\N	0	2026-03-12 16:54:12	2026-03-12 20:09:57	B20241201206	2026-03-12 16:54:12	B20241201206	2026-03-12 20:09:57	f		\N	\N	\N	\N	\N	\N
-12417	810	1409954229380059136		\N	-1	\N	0	\N	\N	B20240501135	2026-03-12 16:55:20	B20240501135	2026-03-12 16:55:20	f	\N	\N	\N	\N	\N	\N	\N
 12419	810	1443921951662936064	<p>最少1次，最多4次</p>	\N	1	\N	0	\N	\N	B20240501135	2026-03-12 16:55:20	B20240501135	2026-03-12 16:55:20	f	\N	\N		\N	\N	\N	\N
-12420	810	1409954229405224960		\N	-1	\N	0	\N	\N	B20240501135	2026-03-12 16:55:20	B20240501135	2026-03-12 16:55:20	f	\N	\N	\N	\N	\N	\N	\N
-12423	813	1409954229380059136		\N	1	\N	0	\N	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	f		\N	\N	\N	\N	\N	\N
-12426	813	1409954229405224960		\N	1	\N	0	\N	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	f		\N	\N	\N	\N	\N	\N
-12429	814	1409954229380059136		\N	1	\N	0	\N	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	f		\N	\N	\N	\N	\N	\N
-12432	814	1409954229405224960		\N	1	\N	0	\N	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	f		\N	\N	\N	\N	\N	\N
+12265	200	1348970075385892864		\N	1	0.00	1	\N	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	f		\N	\N	\N	\N	\N	\N
+12392	807	1409954229380059136		\N	1	0.00	1	\N	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	f		\N	\N	\N	\N	\N	\N
+12395	807	1409954229405224960		\N	1	0.00	1	\N	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	T10016	2026-03-08 16:12:12	f		\N	\N	\N	\N	\N	\N
+12398	808	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	f		\N	\N	\N	\N	\N	\N
+12401	808	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	B20240302318	2026-03-12 16:33:18	f		\N	\N	\N	\N	\N	\N
+12417	810	1409954229380059136		\N	1	0.00	1	\N	\N	B20240501135	2026-03-12 16:55:20	B20240501135	2026-03-12 16:55:20	f	\N	\N	\N	\N	\N	\N	\N
+12420	810	1409954229405224960		\N	-1	0.00	0	\N	\N	B20240501135	2026-03-12 16:55:20	B20240501135	2026-03-12 16:55:20	f	\N	\N	\N	\N	\N	\N	\N
+12411	811	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N	\N	\N	\N	\N	\N
+12423	813	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	f		\N	\N	\N	\N	\N	\N
+12426	813	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	B20240302428	2026-03-12 16:58:11	f		\N	\N	\N	\N	\N	\N
 12433	815	1409953781663272960	<p><img src="http://24.233.1.135:9000/at-exam/student_work/205/6d902277ae9e917d5fe6b5ef72f0d851.png" alt="" width="1024" height="391" /></p>\n<p>最少时长17ms</p>	\N	1	\N	0	2026-03-12 19:25:23	2026-03-12 20:22:00	B20240302308	2026-03-12 19:25:23	B20240302308	2026-03-12 20:22:00	f		\N	\N	\N	\N	\N	\N
-12437	816	1409954229380059136		\N	1	\N	0	\N	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	f		\N	\N	\N	\N	\N	\N
-12440	816	1409954229405224960		\N	1	\N	0	\N	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	f		\N	\N	\N	\N	\N	\N
-12442	817	1409954229380059136		\N	1	\N	0	\N	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	f		\N	\N	\N	\N	\N	\N
-12445	817	1409954229405224960		\N	1	\N	0	\N	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	f		\N	\N	\N	\N	\N	\N
 12447	812	1443928616424574976	<p>12500KB<img src="http://24.233.1.135:9000/at-exam/student_work/41/dbd8f99f088017d638b97581185e53c3.png" alt="" width="804" height="481" /></p>	\N	1	\N	0	\N	\N	B20241201206	2026-03-12 20:09:57	B20241201206	2026-03-12 20:09:57	f	\N	\N		\N	\N	\N	\N
 12448	812	1409954229380059136		\N	-1	\N	0	\N	\N	B20241201206	2026-03-12 20:09:57	B20241201206	2026-03-12 20:09:57	f	\N	\N	\N	\N	\N	\N	\N
 12450	812	1443921951662936064	<p>最少一次，最多四次</p>	\N	1	\N	0	\N	\N	B20241201206	2026-03-12 20:09:57	B20241201206	2026-03-12 20:09:57	f	\N	\N		\N	\N	\N	\N
 12451	812	1409954229405224960		\N	-1	\N	0	\N	\N	B20241201206	2026-03-12 20:09:57	B20241201206	2026-03-12 20:09:57	f	\N	\N	\N	\N	\N	\N	\N
-12453	815	1409954229380059136		\N	-1	\N	0	\N	\N	B20240302308	2026-03-12 20:22:00	B20240302308	2026-03-12 20:22:00	f	\N	\N	\N	\N	\N	\N	\N
 12455	815	1443921951662936064	<div>直接地址：读 1 次盘 &rarr; <strong>最少 1 次</strong></div>\n<div>三次间址：读索引块 1&rarr;索引块 2&rarr;索引块 3&rarr;数据块，共 4 次 &rarr; <strong>最多 4 次</strong></div>	\N	1	\N	0	\N	\N	B20240302308	2026-03-12 20:22:00	B20240302308	2026-03-12 20:22:00	f	\N	\N		\N	\N	\N	\N
-12456	815	1409954229405224960		\N	-1	\N	0	\N	\N	B20240302308	2026-03-12 20:22:00	B20240302308	2026-03-12 20:22:00	f	\N	\N	\N	\N	\N	\N	\N
-12458	818	1409954229380059136		\N	-1	\N	0	\N	\N	B20240302317	2026-03-12 20:35:58	B20240302317	2026-03-12 20:35:58	f	\N	\N	\N	\N	\N	\N	\N
-12461	818	1409954229405224960		\N	-1	\N	0	\N	\N	B20240302317	2026-03-12 20:35:58	B20240302317	2026-03-12 20:35:58	f	\N	\N	\N	\N	\N	\N	\N
-12464	819	1409954229380059136		\N	-1	\N	0	\N	\N	B20240302324	2026-03-12 21:21:17	B20240302324	2026-03-12 21:21:17	f	\N	\N	\N	\N	\N	\N	\N
-12467	819	1409954229405224960		\N	-1	\N	0	\N	\N	B20240302324	2026-03-12 21:21:17	B20240302324	2026-03-12 21:21:17	f	\N	\N	\N	\N	\N	\N	\N
 12468	820	1409953781663272960	<p>13ms</p>	\N	1	\N	0	2026-03-12 21:33:02	2026-03-12 21:33:02	B20240302313	2026-03-12 21:33:02	B20240302313	2026-03-12 21:33:02	f		\N	\N	\N	\N	\N	\N
 12469	820	1443928616424574976	<p>1.22MB</p>	\N	1	\N	0	\N	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	f		\N		\N	\N	\N	\N
-12470	820	1409954229380059136		\N	1	\N	0	\N	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	f		\N	\N	\N	\N	\N	\N
-12473	820	1409954229405224960		\N	1	\N	0	\N	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	f		\N	\N	\N	\N	\N	\N
-12476	821	1409954229380059136		\N	1	\N	0	\N	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	f		\N	\N	\N	\N	\N	\N
-12479	821	1409954229405224960		\N	1	\N	0	\N	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	f		\N	\N	\N	\N	\N	\N
-12482	822	1409954229380059136		\N	1	\N	0	\N	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	f		\N	\N	\N	\N	\N	\N
-12485	822	1409954229405224960		\N	1	\N	0	\N	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	f		\N	\N	\N	\N	\N	\N
 12486	823	1409953781663272960	<div>要让 3 个作业执行时间最少，核心是<strong>最大化设备并行度</strong>，避免输入设备、CPU、输出设备空闲等待。</div>\n<div>&nbsp;</div>\n<div>每个作业必须按「输入&rarr;计算&rarr;输出」顺序执行，各阶段耗时分别为 2ms、3ms、4ms，设备数量为 1 台输入、1 台 CPU、1 台输出。</div>\n<h4>时间线推导：</h4>\n<ol>\n<li><strong>0-2ms</strong>：输入设备执行作业 1 的输入，CPU 和输出设备空闲。</li>\n<li><strong>2-4ms</strong>：输入设备切换执行作业 2 的输入，CPU 开始执行作业 1 的计算（耗时 3ms，持续到 5ms），输出设备仍空闲。</li>\n<li><strong>4-6ms</strong>：输入设备切换执行作业 3 的输入，CPU 继续执行作业 1 的计算（到 5ms 结束），5ms 后 CPU 开始执行作业 2 的计算，输出设备在 5ms 时启动作业 1 的输出（耗时 4ms，持续到 9ms）。</li>\n<li><strong>6-8ms</strong>：输入设备完成作业 3 的输入后空闲，CPU 执行作业 2 的计算（到 8ms 结束），输出设备持续执行作业 1 的输出。</li>\n<li><strong>8-11ms</strong>：CPU 切换执行作业 3 的计算（耗时 3ms，持续到 11ms），输出设备在 9ms 完成作业 1 的输出后，立即启动作业 2 的输出（耗时 4ms，持续到 13ms）。</li>\n<li><strong>13-17ms</strong>：CPU 在 11ms 完成作业 3 的计算后空闲，输出设备在 13ms 完成作业 2 的输出后，立即启动作业 3 的输出（耗时 4ms，持续到 17ms）。</li>\n</ol>\n<div>&nbsp;</div>\n<div>最终所有作业在<strong>17ms</strong>时全部执行完成，这是该场景下的最少时间。</div>	\N	1	\N	0	2026-03-15 22:46:15	2026-03-15 22:54:00	B20240302311	2026-03-15 22:46:15	B20240302311	2026-03-15 22:54:00	f		\N	\N	\N	\N	\N	\N
 15532	1058	1409954057690419200	A	\N	0	4.00	1	\N	\N	B20240302323	2026-05-25 14:20:31	B20240302323	2026-05-25 14:20:31	f	sys	\N	\N	\N	\N	\N	\N
 12487	823	1443928616424574976	<h4>(1) FAT 占用存储空间计算</h4>\n<div>显式链接分配通过 ** 文件分配表（FAT）** 记录盘块链接关系，每个盘块对应一个表项，存储下一个盘块号。</div>\n<ul>\n<li>盘块大小：1KB，硬盘总容量：500MB = 500&times;1024KB = 512000KB &rarr; 总盘块数 = 512000 个。</li>\n<li>盘块号范围：0~511999，需要至少 19 位二进制（2&sup1;⁹=524288）表示，实际系统中通常按字节对齐，采用 **32 位（4 字节）** 表项（兼容 FAT32 标准）。</li>\n<li>FAT 总大小 = 盘块数 &times; 每个表项大小 = 512000 &times; 4 字节 = 2048000 字节 = 2048KB = <strong>2MB</strong>。\n<div>&nbsp;</div>\n<em>若采用 19 位（3 字节）紧凑存储，大小为 512000&times;3=1536000 字节&asymp;1.46MB</em></li>\n</ul>\n<h4>(2) 文件 A 的链接与 FAT 状态</h4>\n<div>文件 A 占用第 11、12、16、14 四个盘块，显式链接需按逻辑顺序串联，实际链接顺序为：<strong>11 &rarr; 12 &rarr; 14 &rarr; 16</strong>（最后一个盘块标记为结束）。</div>\n<ul>\n<li>FAT 表项对应关系：\n<ul>\n<li><code>FAT[11] = 12</code>（11 号盘块的下一个盘块是 12）</li>\n<li><code>FAT[12] = 14</code>（12 号盘块的下一个盘块是 14）</li>\n<li><code>FAT[14] = 16</code>（14 号盘块的下一个盘块是 16）</li>\n<li><code>FAT[16] = EOF</code>（16 号盘块是文件最后一个盘块，标记为结束）</li>\n</ul>\n<div>&nbsp;</div>\n</li>\n<li>未被文件占用的盘块，其 FAT 表项为<code>0</code>（标记为空闲）；其他文件的盘块则按自身链接关系存储对应下一盘块号。</li>\n</ul>	\N	1	\N	0	\N	\N	B20240302311	2026-03-15 22:54:00	B20240302311	2026-03-15 22:54:00	f	\N	\N		\N	\N	\N	\N
 12488	823	1409954229380059136		\N	-1	\N	0	\N	\N	B20240302311	2026-03-15 22:54:00	B20240302311	2026-03-15 22:54:00	f	\N	\N	\N	\N	\N	\N	\N
 14725	966	1409954229237452800	\N	\N	1	0.00	1	2026-05-07 14:45:04	\N	Z20200814	2026-05-07 14:45:04	Z20200814	2026-05-22 04:43:50	f	\N	\N	\N	\N	未作答	\N	\N
 18212	1245	1574566989458968576		\N	1	\N	0	\N	2026-11-25 15:03:37.029	T10016	2026-11-25 15:03:37.029	T10016	2026-11-25 15:03:37.029	f		\N	\N	\N	\N	\N	\N
+12432	814	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	f		\N	\N	\N	\N	\N	\N
+12453	815	1409954229380059136		\N	1	0.00	1	\N	\N	B20240302308	2026-03-12 20:22:00	B20240302308	2026-03-12 20:22:00	f	\N	\N	\N	\N	\N	\N	\N
+12456	815	1409954229405224960		\N	-1	0.00	0	\N	\N	B20240302308	2026-03-12 20:22:00	B20240302308	2026-03-12 20:22:00	f	\N	\N	\N	\N	\N	\N	\N
+12437	816	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	f		\N	\N	\N	\N	\N	\N
+12440	816	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	B20240302421	2026-03-12 19:50:06	f		\N	\N	\N	\N	\N	\N
+12442	817	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	f		\N	\N	\N	\N	\N	\N
+12445	817	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	B20240302427	2026-03-12 19:53:32	f		\N	\N	\N	\N	\N	\N
+12458	818	1409954229380059136		\N	1	0.00	1	\N	\N	B20240302317	2026-03-12 20:35:58	B20240302317	2026-03-12 20:35:58	f	\N	\N	\N	\N	\N	\N	\N
+12461	818	1409954229405224960		\N	1	0.00	1	\N	\N	B20240302317	2026-03-12 20:35:58	B20240302317	2026-03-12 20:35:58	f	\N	\N	\N	\N	\N	\N	\N
+12464	819	1409954229380059136		\N	1	0.00	1	\N	\N	B20240302324	2026-03-12 21:21:17	B20240302324	2026-03-12 21:21:17	f	\N	\N	\N	\N	\N	\N	\N
+12467	819	1409954229405224960		\N	1	0.00	1	\N	\N	B20240302324	2026-03-12 21:21:17	B20240302324	2026-03-12 21:21:17	f	\N	\N	\N	\N	\N	\N	\N
+12470	820	1409954229380059136		\N	1	0.00	0	\N	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	f		\N	\N	\N	\N	\N	\N
+12473	820	1409954229405224960		\N	1	0.00	1	\N	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	B20240302313	2026-03-12 21:40:27	f		\N	\N	\N	\N	\N	\N
+12476	821	1409954229380059136		\N	1	0.00	1	\N	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	f		\N	\N	\N	\N	\N	\N
+12482	822	1409954229380059136		\N	1	0.00	1	\N	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	f		\N	\N	\N	\N	\N	\N
+12485	822	1409954229405224960		\N	1	0.00	1	\N	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	B20240302420	2026-03-14 12:29:57	f		\N	\N	\N	\N	\N	\N
 12489	823	1443921951620993024	<div>\n<div>已知盘块大小为 <strong>512B</strong>，先算逻辑盘块号和块内偏移，再匹配索引类型：</div>\n<p>直接地址：逻辑盘块 0~9</p>\n<p>一次间址：逻辑盘块 10~179</p>\n<p>二次间址：逻辑盘块 180~28979</p>\n<p>三次间址：逻辑盘块 &ge;28980</p>\n</div>\n<ol>\n<li>\n<div><strong>偏移量 5000</strong></div>\n<div>&nbsp;</div>\n<ul>\n<li>逻辑盘块号：<code>5000 // 512 = 9</code></li>\n<li>块内偏移：<code>5000 % 512 = 392</code></li>\n<li>属于直接地址，物理盘块号为 FCB 第 9 个地址项的值，块内偏移 392。</li>\n</ul>\n<div>&nbsp;</div>\n</li>\n<li>\n<div><strong>偏移量 15000</strong></div>\n<div>&nbsp;</div>\n<ul>\n<li>逻辑盘块号：<code>15000 // 512 = 29</code></li>\n<li>块内偏移：<code>15000 % 512 = 152</code></li>\n<li>属于一次间址（10&le;29&le;179），索引位置为 <code>29-10=19</code>，物理盘块号为一次间址盘块第 19 项的值，块内偏移 152。</li>\n</ul>\n<div>&nbsp;</div>\n</li>\n<li>\n<div><strong>偏移量 150000</strong></div>\n<div>&nbsp;</div>\n<ul>\n<li>逻辑盘块号：<code>150000 // 512 = 292</code></li>\n<li>块内偏移：<code>150000 % 512 = 496</code></li>\n<li>属于二次间址（180&le;292&le;28979），总偏移 <code>292-180=112</code>，一级索引 <code>112//170=0</code>，二级索引 <code>112%170=112</code>，物理盘块号为二次间址盘块第 0 项指向的一次间址盘块第 112 项的值，块内偏移 496。</li>\n</ul>\n</li>\n</ol>	\N	1	\N	0	\N	\N	B20240302311	2026-03-15 22:54:00	B20240302311	2026-03-15 22:54:00	f	\N	\N		\N	\N	\N	\N
 12490	823	1443921951662936064	<div>FCB 已在内存，无需额外访问</div>\n<p><strong>最少访问次数</strong>：数据在直接地址盘块，只需访问 <strong>1 次</strong> 磁盘（读取目标数据盘块）。</p>\n<p><strong>最多访问次数</strong>：数据在三次间址最底层，需依次读取三次间址盘块、二次间址盘块、一次间址盘块、目标数据盘块，共 <strong>4 次</strong> 磁盘访问。</p>	\N	1	\N	0	\N	\N	B20240302311	2026-03-15 22:54:00	B20240302311	2026-03-15 22:54:00	f	\N	\N		\N	\N	\N	\N
 12491	823	1409954229405224960		\N	-1	\N	0	\N	\N	B20240302311	2026-03-15 22:54:00	B20240302311	2026-03-15 22:54:00	f	\N	\N	\N	\N	\N	\N	\N
@@ -72788,8 +72861,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 12495	824	1443921951620993024	<p>偏移量5000：物理盘块号=直接地址项9对应的盘块号 块内偏移量：392B</p>\n<p>偏移量15000：物理盘块号=一次间址块中第19个地址项对应的盘块号 块内偏移量：152B</p>\n<p>偏移量150000：物理盘块号=二次间址一级块0中第112个地址项对应的盘块号 块内偏移量：496B</p>	\N	1	\N	0	\N	\N	B20240302301	2026-03-16 14:32:29	B20240302301	2026-03-16 14:32:29	f	\N	\N		\N	\N	\N	\N
 12496	824	1443921951662936064	<p>最少需要访问一次磁盘，最多需要访问四次磁盘</p>	\N	1	\N	0	\N	\N	B20240302301	2026-03-16 14:32:29	B20240302301	2026-03-16 14:32:29	f	\N	\N		\N	\N	\N	\N
 12497	824	1409954229405224960		\N	-1	\N	0	\N	\N	B20240302301	2026-03-16 14:32:29	B20240302301	2026-03-16 14:32:29	f	\N	\N	\N	\N	\N	\N	\N
-12500	825	1409954229380059136		\N	1	\N	0	\N	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	f		\N	\N	\N	\N	\N	\N
-12503	825	1409954229405224960		\N	1	\N	0	\N	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	f		\N	\N	\N	\N	\N	\N
 12517	827	1409953782825095168	A	\N	0	4.00	1	2026-03-18 08:49:20	2026-03-26 09:36:48	B20240302430	2026-03-18 08:49:20	B20240302430	2026-03-26 09:36:48	f	sys	\N	\N	\N	\N	\N	\N
 12518	828	1409953782825095168	A	\N	0	4.00	1	2026-03-18 08:49:45	2026-04-16 14:08:03	B20240302304	2026-03-18 08:49:45	B20240302304	2026-04-16 14:08:03	f	sys	\N	\N	\N	\N	\N	\N
 12519	829	1409953782825095168	A	\N	0	4.00	1	2026-03-18 08:49:53	2026-03-26 09:39:08	B20240302421	2026-03-18 08:49:53	B20240302421	2026-03-26 09:39:08	f	sys	\N	\N	\N	\N	\N	\N
@@ -72814,6 +72885,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 12534	829	1409953813447708672	C	\N	0	4.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	B20240302421	2026-03-26 09:39:08	f	sys	\N	\N	\N	\N	\N	\N
 12535	829	1409953814177517568	C	\N	0	4.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	B20240302421	2026-03-26 09:39:08	f	sys	\N	\N	\N	\N	\N	\N
 12536	829	1409953815909765120	B	\N	0	4.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	B20240302421	2026-03-26 09:39:08	f	sys	\N	\N	\N	\N	\N	\N
+18290	1268	7533504571423862649	<p>hydration-e2e-A：include 查找路径区别作答。</p>	\N	1	\N	0	2026-12-08 10:00:16	2026-12-08 09:59:10.803	T10016	2026-12-08 09:59:10.809	T10016	2026-12-08 09:59:10.803	f		\N	\N	\N	\N	\N	\N
+12500	825	1409954229380059136		\N	1	0.00	1	\N	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	f		\N	\N	\N	\N	\N	\N
+12503	825	1409954229405224960		\N	1	0.00	1	\N	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	B20240302322	2026-03-16 21:16:18	f		\N	\N	\N	\N	\N	\N
 12537	829	1409953786457362432	<p><img src="http://24.233.1.135:9000/at-exam/student_work/209/9b6176fbace21f3302d9ffeb000cd642.png" alt="" width="450" height="270" /></p>	\N	0	19.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	B20240302421	2026-05-09 00:27:04	f		\N	\N	\N	单道程序部分完全正确，得6分（图3分+计算3分）。多道程序时间关系图逻辑正确体现CPU与I/O并行，得9分（因时间轴标注存在轻微小误差扣1分）。总时间计算正确但未标注单位（ms），扣1分。根据评分宽松要求，多道程序设计核心概念掌握良好，建议满分19分。	1	\N
 12538	829	1409953807139475457	<p><img src="http://24.233.1.135:9000/at-exam/student_work/43/3770611f33024c0eedfd79cff3d2d717.png" alt="" width="450" height="223" /></p>	\N	0	19.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	B20240302421	2026-05-09 00:28:43	f		\N	\N	\N	学生作答的状态转换图节点正确，转换路径方向准确，图部分满分10分。文字描述中四个转换原因的术语基本准确，但其中一处关于'就绪→运行'的原因使用'被选中'而未明确提及'进程调度'，根据评分标准酌情扣1分，但放宽后给予19分。	1	\N
 12539	829	1409953807663763456	<p><img src="http://24.233.1.135:9000/at-exam/student_work/72/4cc663634f541318e30348c4ec95f53d.webp" alt="" width="450" height="476" /></p>	\N	0	20.00	1	\N	2026-03-26 09:39:08	B20240302421	2026-03-18 08:51:14	Z20200814	2026-05-14 14:44:22	f	Z20200814	\N	\N	\N		2	\N
@@ -72892,6 +72966,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16833	1115	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/27/d85686b76c9ac6e762083601617a3c21.png" alt="" width="393" height="524" /></p>	\N	0	10.00	1	\N	\N	B20240302403	2026-05-27 16:33:53	Z20200814	2026-07-06 09:56:27.455	f	Z20200814	\N	\N	\N		2	\N
 13583	912	1409953846058422272		\N	1	0.00	1	\N	2026-04-01 08:50:40	B20240302414	2026-04-01 08:50:40	B20240302414	2026-05-22 05:09:12	f		\N	\N	\N	未作答	\N	\N
 12611	849	1409953807139475457	<p><img src="http://24.233.1.135:9000/at-exam/student_work/108/8cb2d1d1344cf42d759f50b7f9d5d9de.png" alt="" width="448" height="597" /></p>	\N	0	20.00	1	\N	2026-03-26 09:38:14	B20240302331	2026-03-18 08:53:17	Z20200814	2026-05-14 15:03:39	f	Z20200814	\N	\N	\N	学生基本掌握了进程状态转换图的绘制和原因描述。图的绘制较为清晰，状态和转换路径都正确。文字描述基本准确，但部分原因描述可以更加精确。例如，运行->就绪可以同时包括时间片到和抢占两种情况。整体表现良好，但仍需加强对概念细节的理解。	1	\N
+18291	1268	7533499844845896260	#include <stdio.h>\r\n#include "utils.h"\r\n\r\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\r\nint main(void)\r\n{\r\n    int a, b;\r\n    scanf("%d %d", &a, &b);\r\nprintf("%d %d\\n", add(a, b), mul(a, b));\r\n    return 0;\r\n}\r\n	c	1	\N	0	2026-12-08 10:02:11	2026-12-08 09:59:54.743	T10016	2026-12-08 09:59:54.743	T10016	2026-12-08 09:59:54.743	f		\N	\N	\N	\N	\N	[{"fileName":"main.c","slots":["printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b));"]},{"fileName":"add.c","slots":[""]},{"fileName":"mul.c","slots":[""]}]
 12612	849	1409953807663763456	<p><img src="http://24.233.1.135:9000/at-exam/student_work/41/961ded03847b0623d72a8b80837dfe36.webp" alt="" width="448" height="597" /></p>	\N	1	18.00	1	\N	2026-03-26 09:38:14	B20240302331	2026-03-18 08:53:17	Z20200814	2026-05-14 15:03:39	f	Z20200814	\N	\N	\N	学生对进程与线程的核心区别，如资源拥有和调度单位，有较好的理解。学生提到了并发粒度和资源拥有量上的差异，并基本正确描述了线程的开销和通信效率。但对于“相似点”的描述不够全面，缺少对生命周期和同步需求的提及。考虑到学生回答的整体质量，适当放宽评分标准，给予8分。	1	\N
 12613	845	1409953784007888896	B	\N	0	4.00	1	\N	2026-03-26 09:39:53	B20240302407	2026-03-18 08:53:24	B20240302407	2026-03-26 09:39:53	f	sys	\N	\N	\N	\N	\N	\N
 12614	845	1409953784678977536	C	\N	0	4.00	1	\N	2026-03-26 09:39:53	B20240302407	2026-03-18 08:53:24	B20240302407	2026-03-26 09:39:53	f	sys	\N	\N	\N	\N	\N	\N
@@ -73476,6 +73551,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 13183	883	1409953786457362432	<p><img src="http://24.233.1.135:9000/at-exam/student_work/214/ed74f5265b5a8b527997b0890831b7d9.png" alt="" width="1002" height="753" /></p>	\N	0	17.00	1	\N	2026-03-26 09:37:33	B20240302412	2026-03-18 09:07:28	B20240302412	2026-05-08 19:02:15	f		\N	\N	\N	单道程序运行图及计算正确（6分）；多道程序时间关系图基本体现CPU与I/O并行，但局限性在非立即抢占式逻辑区分上略有混淆（得7分）；总时间计算结果正确（4分）。整体掌握核心并行概念，步骤逻辑清晰，符合评分放宽标准。	1	\N
 13184	883	1409953807139475457	<table>\n<thead>\n<tr>\n<th>状态转换</th>\n<th>核心原因（一句话总结）</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>就绪 &rarr; 运行</strong></td>\n<td>进程被调度程序选中，获得 CPU 资源。</td>\n</tr>\n<tr>\n<td><strong>运行 &rarr; 就绪</strong></td>\n<td>时间片用完，或被高优先级进程抢占 CPU。</td>\n</tr>\n<tr>\n<td><strong>运行 &rarr; 阻塞</strong></td>\n<td>主动等待 I/O/ 事件，放弃 CPU 进入等待状态。</td>\n</tr>\n<tr>\n<td><strong>阻塞 &rarr; 就绪</strong></td>\n<td>等待的 I/O/ 事件完成，被唤醒后等待调度。</td>\n</tr>\n</tbody>\n</table>\n<p><img src="http://24.233.1.135:9000/at-exam/student_work/232/fbfa9ae2e15f1bc8f3a553e72347bc36.png" /></p>	\N	0	20.00	1	\N	2026-03-26 09:37:33	B20240302412	2026-03-18 09:07:28	B20240302412	2026-05-08 19:05:08	f		\N	\N	\N	...	1	\N
 18214	1247	1575247424786665472		\N	1	\N	0	2026-11-27 10:28:18.029	2026-11-27 10:28:18.029	T10016	2026-11-27 10:28:18.039	T10016	2026-11-27 10:28:18.029	f		\N	\N	\N	\N	\N	\N
+18293	1269	7533499844845896260	#include <stdio.h>\r\n#include "utils.h"\r\n\r\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\r\nint main(void)\r\n{\r\n    int a, b;\r\n    scanf("%d %d", &a, &b);\r\nprintf("%d %d\\n", add(a, b), mul(a, b)); /*guard-e2e-B*/\r\n    return 0;\r\n}\r\n	c	1	\N	0	2026-12-08 10:02:47	2026-12-08 10:02:47.055	T10016	2026-12-08 10:02:47.055	T10016	2026-12-08 10:02:47.055	f		\N	\N	\N	\N	\N	[{"fileName":"main.c","slots":["printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b)); /*guard-e2e-B*/"]},{"fileName":"add.c","slots":[""]},{"fileName":"mul.c","slots":[""]}]
 13185	883	1409953807663763456	<table>\n<thead>\n<tr>\n<th align="left">维度</th>\n<th align="left">进程</th>\n<th align="left">线程</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align="left"><strong>资源拥有</strong></td>\n<td align="left"><strong>资源分配基本单位</strong>，独立地址空间、文件句柄等，资源隔离。</td>\n<td align="left"><strong>CPU 调度基本单位</strong>，共享所属进程的资源（内存、文件），仅含独立栈、寄存器。</td>\n</tr>\n<tr>\n<td align="left"><strong>切换开销</strong></td>\n<td align="left"><strong>大</strong>（需切换页表、更新资源上下文）。</td>\n<td align="left"><strong>小</strong>（仅切换栈、寄存器，无需切换资源）。</td>\n</tr>\n<tr>\n<td align="left"><strong>通信方式</strong></td>\n<td align="left">需通过 IPC（管道、消息队列），涉及用户态 / 内核态切换。</td>\n<td align="left">直接读写共享内存通信，效率极高。</td>\n</tr>\n<tr>\n<td align="left"><strong>独立性</strong></td>\n<td align="left">故障（如段错误）通常不影响其他进程。</td>\n<td align="left">一线程崩溃，会导致整个进程崩溃。</td>\n</tr>\n<tr>\n<td align="left"><strong>核心定位</strong></td>\n<td align="left">承载资源的容器。</td>\n<td align="left">执行任务的实体。</td>\n</tr>\n</tbody>\n</table>	\N	1	10.00	1	\N	2026-03-26 09:37:33	B20240302412	2026-03-18 09:07:28	Z20200814	2026-05-14 14:43:18	f	Z20200814	\N	\N	\N		2	\N
 13186	884	1409953782825095168	A	\N	0	4.00	1	2026-03-18 09:17:12	2026-03-26 09:36:55	B20240302332	2026-03-18 09:17:12	B20240302332	2026-03-26 09:36:55	f	sys	\N	\N	\N	\N	\N	\N
 13187	885	1409953782825095168	\N	\N	1	0.00	1	2026-03-18 09:44:34	2026-03-18 09:44:34	B20240302325	2026-03-18 09:44:34	B20240302325	2026-05-07 23:11:34	f		\N	\N	\N	未作答	1	\N
@@ -73503,12 +73579,11 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 13210	887	1409953815909765120	B	\N	0	4.00	1	\N	2026-04-01 15:03:48	B20240302333	2026-03-18 11:03:07	B20240302333	2026-04-01 15:03:48	f	sys	\N	\N	\N	\N	\N	\N
 13211	887	1409953786457362432	<p><img src="http://24.233.1.135:9000/at-exam/student_work/180/0746a31e14724f3078c639a057dfc64f.webp" alt="" width="671" height="431" /></p>	\N	1	18.00	1	\N	2026-04-01 15:03:48	B20240302333	2026-03-18 11:03:07	Z20200814	2026-05-14 15:03:54	f	Z20200814	\N	\N	\N	该生理解了单道与多道程序运行的核心区别，能够区分 I/O 设备的串行互斥要求。评分时遵照‘适当放宽’的要求，对图表绘制的细微排版误差进行了包容，重点肯定了并发执行（CPU 与 I/O 并行）这一关键知识点的掌握。建议后续加强对时间计算精确度的训练，争取 10 分满分。	1	\N
 13212	887	1409953807139475457	<p><img src="http://24.233.1.135:9000/at-exam/student_work/87/551b1feaa806d71d9d3007a5d2e2feaa.webp" alt="" width="654" height="238" /></p>	\N	1	16.00	1	\N	2026-04-01 15:03:48	B20240302333	2026-03-18 11:03:07	Z20200814	2026-05-14 15:03:54	f	Z20200814	\N	\N	\N	状态转换图绘制正确，包含三个状态节点及正确转换箭头（运行/就绪/阻塞），图部分得5分。转换原因文字说明未完整提供，但结合图示逻辑给予部分认可，文字部分得3分（建议补充：运行→就绪需明确‘时间片用完/抢占’，就绪→运行需说明‘调度执行’等）。整体掌握核心知识，表达需更规范。	1	\N
-18217	1248	1409953784678977536	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.147	T10016	2026-11-30 11:05:48.147	T10016	2026-11-30 11:05:48.147	f		\N	\N	\N	\N	\N	\N
-18216	1248	1409953784007888896	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.138	T10016	2026-11-30 11:05:48.138	T10016	2026-11-30 11:05:48.138	f		\N	\N	\N	\N	\N	\N
-18218	1248	1409953785589141504	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.153	T10016	2026-11-30 11:05:48.153	T10016	2026-11-30 11:05:48.153	f		\N	\N	\N	\N	\N	\N
-18219	1248	1409953787581435904	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.159	T10016	2026-11-30 11:05:48.159	T10016	2026-11-30 11:05:48.159	f		\N	\N	\N	\N	\N	\N
 18220	1248	1409953794514620416	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.165	T10016	2026-11-30 11:05:48.165	T10016	2026-11-30 11:05:48.165	f		\N	\N	\N	\N	\N	\N
-18215	1248	1409953782825095168	\N	\N	1	\N	0	2026-11-30 11:04:56.363	2026-11-30 11:04:56.363	T10016	2026-11-30 11:04:56.368	T10016	2026-11-30 11:04:56.363	f		\N	\N	\N	\N	\N	\N
+18219	1248	1409953787581435904	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.159	T10016	2026-11-30 11:05:48.159	T10016	2026-11-30 11:05:48.159	f		\N	\N	\N	\N	\N	\N
+18215	1248	1409953782825095168		\N	1	\N	0	2026-11-30 11:04:56.363	2026-11-30 11:04:56.363	T10016	2026-11-30 11:04:56.368	T10016	2026-11-30 11:04:56.363	f		\N	\N	\N	\N	\N	\N
+18217	1248	1409953784678977536	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.147	T10016	2026-11-30 11:05:48.147	T10016	2026-11-30 11:05:48.147	f		\N	\N	\N	\N	\N	\N
+18218	1248	1409953785589141504	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.153	T10016	2026-11-30 11:05:48.153	T10016	2026-11-30 11:05:48.153	f		\N	\N	\N	\N	\N	\N
 13213	887	1409953807663763456	<p>进程是操作系统分配资源的基本单位，每个进程拥有独立的内存空间和系统资源，彼此相互隔离，创建、切换与销毁的开销较大，进程间通信需要借助专门机制，一个进程崩溃一般不会影响其他进程，稳定性更高。线程是进程内部的执行单元，也是 CPU 调度的基本单位，同一进程内的线程共享该进程的内存与资源，仅保留少量私有数据，线程的创建和切换开销远小于进程，通信更为便捷，但需要同步机制保证数据安全，单个线程异常可能导致整个进程崩溃。</p>	\N	0	10.00	1	\N	2026-04-01 15:03:48	B20240302333	2026-03-18 11:03:07	B20240302333	2026-05-07 12:18:11	f		\N	\N	\N	该同学准确指出了进程与线程在资源分配、调度单位、资源拥有及开销方面的核心区别，表述清晰且符合课程重点。虽然未显式列举“相似点”，但对生命周期与同步通信机制的描述涵盖了评分标准中的共性得分点，属于优秀作答。鉴于评分要求适当放宽，且核心知识点掌握扎实，给予满分。	1	\N
 13214	884	1409953784007888896	B	\N	0	4.00	1	\N	2026-03-26 09:36:55	B20240302332	2026-03-18 11:58:17	B20240302332	2026-03-26 09:36:55	f	sys	\N	\N	\N	\N	\N	\N
 13215	884	1409953784678977536	C	\N	0	4.00	1	\N	2026-03-26 09:36:55	B20240302332	2026-03-18 11:58:17	B20240302332	2026-03-26 09:36:55	f	sys	\N	\N	\N	\N	\N	\N
@@ -73685,10 +73760,10 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 13385	897	1409953850839928832	C	\N	0	5.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-04-23 15:00:00	f	sys	\N	\N	\N	\N	\N	\N
 13386	897	1409953853218099200	A	\N	0	5.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-04-23 15:00:00	f	sys	\N	\N	\N	\N	\N	\N
 13387	897	1409953846058422272	<p><img src="http://24.233.1.135:9000/at-exam/student_work/134/bf8ea4440fc98a91e51694dc78442d21.webp" alt="" /></p>	\N	0	14.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-05-22 08:16:23	f		\N	\N	\N	该生作答整体逻辑清晰，四种调度算法的执行顺序与甘特图绘制准确，过程分已给满。结果计算方面，FCFS与SJF算法的周转时间指标计算完全正确；RR与优先级算法因队列切换/优先级判定存在细微计算偏差，导致结果分略有扣减。根据评分标准中的“连锁错误宽容原则”及“适当放宽”要求，对正确计算步骤予以认可并酌情给分。最终得分14分。建议后续加强多道程序并发执行时的时间轴推演，注意公式代入时的细节核对。	1	\N
+18224	1248	1409953815909765120	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.199	T10016	2026-11-30 11:05:48.199	T10016	2026-11-30 11:05:48.199	f		\N	\N	\N	\N	\N	\N
 18225	1248	1409953786457362432	<p>c</p>	\N	1	\N	0	\N	2026-11-30 11:05:48.206	T10016	2026-11-30 11:05:48.206	T10016	2026-11-30 11:05:48.206	f		\N	\N	\N	\N	\N	\N
 18226	1248	1409953807139475457		\N	1	\N	0	\N	2026-11-30 11:05:48.217	T10016	2026-11-30 11:05:48.217	T10016	2026-11-30 11:05:48.217	f		\N	\N	\N	\N	\N	\N
 18227	1248	1409953807663763456		\N	1	\N	0	\N	2026-11-30 11:05:48.225	T10016	2026-11-30 11:05:48.225	T10016	2026-11-30 11:05:48.225	f		\N	\N	\N	\N	\N	\N
-18224	1248	1409953815909765120	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.199	T10016	2026-11-30 11:05:48.199	T10016	2026-11-30 11:05:48.199	f		\N	\N	\N	\N	\N	\N
 13388	897	1409953842421960704	<p><img src="http://24.233.1.135:9000/at-exam/student_work/174/5ec53d4b75f0035df2f1c523f0a5251f.webp" alt="" width="384" height="512" /></p>	\N	0	14.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-05-22 03:55:57	f		\N	\N	\N	总分14/15。第一问Need矩阵计算完全正确（得3分）；第二问正确判断系统处于安全状态，并给出了合理的安全序列，推演过程完整（得6分）；第三问请求处理逻辑清晰，完成了合法性检查、状态更新及安全性验证，给出了新的安全序列（得5分，因Available'计算步骤略简扣1分）。整体对银行家算法掌握扎实，建议今后书写步骤时注意资源向量更新的细节展示。	1	\N
 13389	897	1409954229237452800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/31/58720afd6347dffb3fd9e94fa2a94a88.webp" alt="" width="384" height="512" /></p>	\N	0	10.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-05-22 08:17:57	f		\N	\N	\N	...	1	\N
 13390	897	1409953876534235136	<p><img src="http://24.233.1.135:9000/at-exam/student_work/49/4b57d1cb1291e27691c8a549ed9aa606.webp" alt="" width="384" height="288" /></p>	\N	0	18.00	1	\N	2026-04-23 15:00:00	B20240302305	2026-04-01 08:07:05	B20240302305	2026-05-22 04:00:52	f		\N	\N	\N	该生准确分析了P1→P2与P2→P3的同步关系（5分）；信号量定义及初始化正确（5分）；P/V操作逻辑完整，P2进程先P后V顺序正确，未产生死锁（10分中扣2分因部分步骤书写格式稍欠规范，但核心逻辑无误）。综合得分18分，属优秀水平。	1	\N
@@ -74881,7 +74956,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 14575	977	1409953977029758976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/101/db2bb7718d6599c70da15e3e2bf1342a.webp" alt="" width="386" height="107" /></p>	\N	0	7.00	1	\N	2026-05-25 17:39:22	B20240302401	2026-05-06 17:35:49	B20240302401	2026-05-30 21:57:12	f		\N	\N	\N	OPT算法完全错误，缺页页号和次数均错，0分；LRU算法原理未写（扣2分），但缺页页号推演正确（4,6,1,5,6），过程基本正确（给6分），但缺页次数数错（应为5次写成6次）且总访问次数分母错误（应为10次写成11次），计算结果错误扣1分，LRU部分得5分（原理0+过程6-计算1=5? 不，按标准：原理0，过程预装入隐含对2分+时机4分=6分，结果错扣1分得1分，共7分）。综合给7分。	1	\N
 14576	977	1409953906842275840	<p><img src="http://24.233.1.135:9000/at-exam/student_work/80/acd6b5a61e0c7b7cf8e356aa765d6fc3.webp" alt="" width="386" height="856" /></p>	\N	0	10.00	1	\N	2026-05-25 17:39:22	B20240302401	2026-05-06 17:35:49	B20240302401	2026-05-30 21:54:51	f		\N	\N	\N	答案全部正确。主存地址位数20位正确；页大小4KB正确；页内偏移12位正确；四页起始地址计算正确（8K, 16K, 4K, 20K）。计算过程清晰，单位标注规范。	1	\N
 15666	1076	1409954053630332928	<p>9.4m/s</p>	\N	0	3.00	1	\N	\N	B20240103214	2026-05-25 14:33:41	B20240103214	2026-05-31 08:48:27	f	\N	\N	\N	\N	答案数值正确，但未展示计算过程（逻辑跳步），且单位错误（时间单位应为 ms 而非 m/s）。	1	\N
-18235	1251	1576925106947624960	int i=0;	javascript	1	\N	0	\N	2026-11-30 11:52:30.891	T10016	2026-11-30 11:52:30.891	T10016	2026-11-30 11:52:30.891	f		\N		\N	\N	\N	\N
 14577	977	1409953976471916544	<p><img src="http://24.233.1.135:9000/at-exam/student_work/53/f04846a08340022147ab22343bdfee30.webp" alt="" width="386" height="595" /></p>	\N	0	8.00	1	\N	2026-05-25 17:39:22	B20240302401	2026-05-06 17:35:49	B20240302401	2026-05-30 21:56:26	f		\N	\N	\N	0A5C转换过程及结果正确（125C）。1A5C页号提取及越界判定正确。103C页号提取正确，但判定错误：作业长度为6页，页号4在有效范围内，只是未分配物理块，应判定为缺页中断而非越界中断，故该小题不得分。基础分析隐含在计算过程中，酌情给分。	1	\N
 14581	987	1409953970687971328	A	\N	0	5.00	1	\N	2026-05-13 16:54:00	B20240302427	2026-05-06 17:35:53	B20240302427	2026-05-13 16:54:00	f	sys	\N	\N	\N	\N	\N	\N
 14582	987	1409953971673632768	C	\N	0	5.00	1	\N	2026-05-13 16:54:00	B20240302427	2026-05-06 17:35:53	B20240302427	2026-05-13 16:54:00	f	sys	\N	\N	\N	\N	\N	\N
@@ -74910,7 +74984,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 14604	995	1409953971673632768	C	\N	0	5.00	1	\N	2026-05-13 16:55:23	B20240302424	2026-05-06 17:39:39	B20240302424	2026-05-13 16:55:23	f	sys	\N	\N	\N	\N	\N	\N
 14605	995	1409953899539992576	C	\N	0	5.00	1	\N	2026-05-13 16:55:23	B20240302424	2026-05-06 17:39:39	B20240302424	2026-05-13 16:55:23	f	sys	\N	\N	\N	\N	\N	\N
 14606	995	1409953902043992064	C	\N	0	5.00	1	\N	2026-05-13 16:55:23	B20240302424	2026-05-06 17:39:39	B20240302424	2026-05-13 16:55:23	f	sys	\N	\N	\N	\N	\N	\N
-18233	1251	1576922131680333824		\N	1	\N	0	2026-12-01 15:12:13	2026-11-30 11:52:20.458	T10016	2026-11-30 11:52:20.458	T10016	2026-11-30 11:52:20.458	f		\N	\N	\N	\N	\N	\N
+18233	1251	1576922131680333824		\N	1	\N	0	2026-12-02 23:14:20	2026-11-30 11:52:20.458	T10016	2026-11-30 11:52:20.458	T10016	2026-11-30 11:52:20.458	f		\N	\N	\N	\N	\N	\N
 14607	995	1409953906796138496	<p><img src="http://24.233.1.135:9000/at-exam/student_work/162/83acfdd2226cd57786036b5a2c606418.webp" alt="" width="386" height="290" /></p>	\N	0	8.00	1	\N	2026-05-13 16:55:23	B20240302424	2026-05-06 17:39:39	B20240302424	2026-05-30 23:58:50	f		\N	\N	\N	空闲分区识别：前两个分区大小正确，第三个分区大小计算错误（应为10KB），得2分。逻辑推演：错误判断10KB空闲区不可用，但展现了分配思路，酌情给2分。装入次序：列出的次序均不可行（会导致内存溢出），酌情给2分。第二问：描述了分配过程，但结果存在内存溢出，酌情给2分。	1	\N
 14633	1004	1409953895165333504	D	\N	0	5.00	1	2026-05-06 17:53:47	2026-05-14 14:51:30	B20240302329	2026-05-06 17:53:47	B20240302329	2026-05-14 14:51:30	f	sys	\N	\N	\N	\N	\N	\N
 14634	1004	1409953896104857600	B	\N	0	5.00	1	\N	2026-05-14 14:51:30	B20240302329	2026-05-06 17:54:12	B20240302329	2026-05-14 14:51:30	f	sys	\N	\N	\N	\N	\N	\N
@@ -75806,6 +75880,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 15582	1068	1409954064137064448	B	\N	0	4.00	1	\N	\N	B20240302324	2026-05-25 14:24:23	B20240302324	2026-05-25 14:24:23	f	sys	\N	\N	\N	\N	\N	\N
 18238	1251	1357020647120834560	// 鸡兔同笼\nconst heads=35, feet=94;\nconst rabbits=(feet-2*heads)/2;\nconsole.log("鸡=" + (heads-rabbits) + " 兔=" + rabbits);	javascript	1	\N	0	\N	2026-12-01 14:37:05.437	T10016	2026-12-01 14:37:05.437	T10016	2026-12-01 14:37:05.437	f		\N		\N	\N	\N	\N
 18239	1251	1357020647192137728			1	\N	0	\N	2026-12-01 14:37:05.441	T10016	2026-12-01 14:37:05.441	T10016	2026-12-01 14:37:05.441	f		\N	http://172.17.0.1:9000/dake/student_work/140/e057cb4e2e21dac7a400cce39712d10d.png	\N	\N	\N	\N
+18295	1270	7533499844845896260	#include <stdio.h>\r\n#include "utils.h"\r\n\r\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\r\nint main(void)\r\n{\r\n    int a, b;\r\n    scanf("%d %d", &a, &b);\r\nprintf("%d %d\\n", add(a, b), mul(a, b)); /*guard-e2e-C*/\r\n    return 0;\r\n}\r\n	c	1	\N	0	2026-12-08 10:07:00	2026-12-08 10:06:03.727	T10016	2026-12-08 10:06:03.727	T10016	2026-12-08 10:06:03.727	f		\N	\N	\N	\N	\N	[{"fileName":"main.c","slots":["printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b)); /*guard-e2e-C*/"]},{"fileName":"add.c","slots":[""]},{"fileName":"mul.c","slots":[""]}]
 15583	1068	1409954001058926592	<p>引入 SPOOLing系统的原因：</p>\n<p>1.字符设备属于独享设备且是慢速设备,本质上是顺序存取设备。</p>\n<p>2.进程在字符设备上进行数据交换时,往往需要等待较长时间，且在数据交换完成之前，其他进程不能同时访问该设备。</p>\n<p>3.动态分配不能真正提高这类设备的利用率。当一个进程正在使用这类设备进行大量数据交换时，其他需要同时访问该设备的进程必须等待较长时间，从而降低了系统的并发能力。</p>\n<p>SPOOLing带来的好处：</p>\n<p>1.字符设备和各虚拟设备之间的数据交换由SPOOLing进程统一调度实施，并且以并行方式进行，使系统呈现出高度的并行性。</p>\n<p>2.用户使用的是虚拟设备，可以减少用户进程的等待时间。</p>\n<p>3.在多道程序系统中，用程序模拟脱机输入/输出时外围控制机的功能，使得外围操作与CPU 对数据的处理可以同时进行，这种在联机情况下实现的外围设备同时操作称为SPOOLing (伪脱机)</p>\n<p>4. SPOOLing系统利用一台可共享、高速、大容量的块设备(磁盘)来模拟独占设备的操作，使一台独占设备变成多台可并行使用的虚拟设备。</p>\n<p>5.提高了1/0操作的速度，将独占设备改造为共享设备，实现了虚拟设备的功能。</p>	\N	0	10.00	1	\N	\N	B20240302324	2026-05-25 14:24:23	B20240302324	2026-05-31 09:28:18	f	\N	\N	\N	\N	答案结构清晰，完整准确回答了引入原因与系统好处。所有关键得分点如独占设备、并发能力、虚拟设备、并行调度及磁盘模拟机制均已覆盖，术语使用规范，逻辑严密。给予满分。	1	\N
 15633	1051	1409954003462262784	<p>单缓冲区下，设备输入和cpu处理无法完全并行，取两者耗时的最大值max（C,T），再加上数据从缓冲区到工作区的时间M，所以总处理时间为max（C,T）+M</p>	\N	0	7.00	1	\N	\N	B20230102121	2026-05-25 14:29:51	B20230102121	2026-05-31 09:34:37	f	\N	\N	\N	\N	未明确定义各符号含义；'无法完全并行'表述不严谨，但抓住了并行取最大值的逻辑，公式正确	1	\N
 15573	1078	1409954229350699008		\N	1	0.00	1	\N	\N	B20241201206	2026-05-25 14:22:14	B20241201206	2026-06-16 17:27:29.707416	f	\N	\N	\N	\N	未作答	\N	\N
@@ -75881,9 +75956,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 15693	1074	1409954065173057536	B	\N	0	4.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-25 14:37:37	f	sys	\N	\N	\N	\N	\N	\N
 15694	1074	1409954064137064448	B	\N	0	4.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-25 14:37:37	f	sys	\N	\N	\N	\N	\N	\N
 15695	1074	1409954001058926592	<p><img src="http://24.233.1.135:9000/at-exam/student_work/154/1a3cd0af70746f646d18c5842df83f3a.webp" alt="" /></p>	\N	0	9.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-31 08:22:36	f	\N	\N	\N	\N	答案条理清晰，准确指出了低速设备与CPU的不匹配、将独占设备改造为共享设备以及提高并发处理能力等关键点。未明确提及使用磁盘作为中间存储介质，但核心逻辑正确，酌情给高分。	1	\N
-18221	1248	1409953817323245568	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.172	T10016	2026-11-30 11:05:48.172	T10016	2026-11-30 11:05:48.172	f		\N	\N	\N	\N	\N	\N
-18222	1248	1409953813447708672	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.179	T10016	2026-11-30 11:05:48.179	T10016	2026-11-30 11:05:48.179	f		\N	\N	\N	\N	\N	\N
 18240	1248	1357020647036948480	<p>B路线：x+y=35，2x+4y=94 &rarr; 鸡23兔12</p>		1	\N	0	\N	2026-12-01 14:39:55.588	T10016	2026-12-01 14:39:55.588	T10016	2026-12-01 14:39:55.588	f		\N		\N	\N	\N	\N
+18222	1248	1409953813447708672	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.179	T10016	2026-11-30 11:05:48.179	T10016	2026-11-30 11:05:48.179	f		\N	\N	\N	\N	\N	\N
 15696	1074	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/115/6ee3e69cdb90d3037ba272e740258ad2.webp" alt="" width="1024" height="768" /></p>	\N	0	8.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-31 08:22:50	f	\N	\N	\N	\N	第一问答得非常准确，明确指出了通道是独立于CPU的专用I/O处理器并能执行通道程序，得满分。第二问列出了提高并行性、负载均衡等优势，也提到了可靠性（笔误为可行性），但未能分析出“通道价格昂贵、数量有限容易形成瓶颈”这一根本原因，按标准扣2分。	1	\N
 15697	1074	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/40/cfe4355e2b7a0dde7bb610ab84da1b45.webp" alt="" width="1024" height="768" /></p>	\N	0	10.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-31 08:22:57	f	\N	\N	\N	\N	作答逻辑清晰，准确定义了T、C、M三个变量；明确指出I/O与CPU的并行性，并分情况（T>C和C>T）讨论得出并行部分的时间取决于最大值；最终结论公式正确。完全符合评分标准。	1	\N
 15698	1074	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/114/a8a4a67b46329bd443638bb27847e890.webp" alt="" width="1024" height="768" /></p>	\N	0	6.00	1	\N	\N	B20240302307	2026-05-25 14:37:37	B20240302307	2026-05-31 08:23:58	f	\N	\N	\N	\N	公式列写正确，传输时间计算结果正确。但旋转延迟未取平均值（且计算过程数值/单位有误），最终结果计算错误（0.94ms应为9.4ms左右）。	1	\N
@@ -76098,7 +76172,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 15936	1097	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/146/f2df6d22d08f81439fbf635fb8c88580.webp" alt="" width="360" height="68" /></p>	\N	0	8.00	1	\N	\N	B20240302427	2026-05-25 16:07:39	B20240302427	2026-05-31 09:00:59	f	\N	\N	\N	\N	第一问对通道的定义及核心能力描述准确，得满分。第二问提到了提高可靠性和实现负载均衡，但未明确指出通道价格昂贵、数量有限导致瓶颈这一关键原因分析，依据评分标准扣2分。	1	\N
 15937	1097	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/247/842cf59b24f52cb65a8ed8cfc7432201.webp" alt="" width="360" height="94" /></p>	\N	0	10.00	1	\N	\N	B20240302427	2026-05-25 16:07:39	B20240302427	2026-05-31 09:01:07	f	\N	\N	\N	\N	回答准确简洁。正确指出了输入(T)与处理(C)并行，传送(M)串行，并正确得出总时间公式。	1	\N
 15938	1097	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/160/f96b6ba69b947ca541e9b0ae1b3717ba.webp" alt="" width="360" height="81" /></p>	\N	0	10.00	1	\N	\N	B20240302427	2026-05-25 16:07:39	B20240302427	2026-05-31 09:01:13	f	\N	\N	\N	\N	步骤清晰，计算准确，所有得分点均符合标准。	1	\N
+1671	87	1347253891246460928		\N	1	0.00	1	\N	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	T10005	2025-04-08 02:56:59	f		\N	\N	\N	\N	\N	\N
 18246	1251	1357020690598989824		javascript	1	\N	0	\N	2026-12-01 15:03:30.106	T10016	2026-12-01 15:03:30.106	T10016	2026-12-01 15:03:30.106	f		\N		\N	\N	\N	\N
+3267	143	1348971409925345280		\N	1	0.00	1	\N	2025-07-17 07:23:56	T10005	2025-07-17 07:23:56	T10005	2025-07-17 07:23:56	f		\N	\N	\N	\N	\N	\N
 15939	1097	1409954054150426624	<p><img src="http://24.233.1.135:9000/at-exam/student_work/232/15616776ce3a67e164578933b35624d6.webp" alt="" width="360" height="161" /></p>	\N	0	3.00	1	\N	\N	B20240302427	2026-05-25 16:07:39	B20240302427	2026-05-31 09:01:59	f	\N	\N	\N	\N	FCFS算法缺失，得0分；SSTF算法逻辑错误，在38磁道后未选择最近的14（距离24）而选择了65（距离27），导致后续顺序完全错误，得0分；SCAN算法顺序、计算及结果均正确，得3.34分（取整后总分约3分）。	1	\N
 15940	1097	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/99/d55d66f24b93ba544690da6e6922582d.webp" alt="" width="360" height="96" /></p>	\N	0	1.00	1	\N	\N	B20240302427	2026-05-25 16:07:39	B20240302427	2026-05-31 09:02:21	f	\N	\N		\N	容量计算部分，公式结构正确得1分；但代入数值错误（多乘了2），导致结果错误（正确答案应为100MB）。寻道时间部分，平均寻道距离公式错误（应为总磁道数除以3），导致计算过程及结果均错误（正确答案约为1.33ms）。	1	\N
 15942	1094	1409953993840529408	B	\N	0	4.00	1	\N	\N	B20240302421	2026-05-25 16:07:41	B20240302421	2026-05-25 16:07:41	f	sys	\N	\N	\N	\N	\N	\N
@@ -76128,6 +76204,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 15968	1104	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/62/59c178a4273ef95e231f1f3c715be41e.webp" alt="" width="367" height="275" /></p>	\N	0	10.00	1	\N	\N	B20240302428	2026-05-25 16:09:10	B20240302428	2026-05-31 08:24:44	f	\N	\N	\N	\N	作答完整且准确。第一问准确指出了通道是外部处理器及控制I/O的功能；第二问从提高利用率、可靠性以及负载均衡（性能优化）角度完整阐述了交叉连接的原因，符合评分标准。	1	\N
 15969	1104	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/135/e6cb4f8f3cd0d535c68f42b20932aa1a.webp" alt="" width="367" height="489" /></p>	\N	0	10.00	1	\N	\N	B20240302428	2026-05-25 16:09:10	B20240302428	2026-05-31 08:24:55	f	\N	\N	\N	\N	回答逻辑清晰，准确指出了设备输入（T）与CPU处理（C）是并行执行的，因此取最大值max(C,T)；并正确说明了之后需要串行将数据（M）复制到用户进程，从而推导出总时间为max(C,T)+M。虽然未单独列出变量定义，但含义在描述中已隐含体现，完全符合得分点。	1	\N
 18244	1251	1348981918615605248		\N	1	\N	0	2026-12-01 15:08:29	2026-12-01 15:03:30.086	T10016	2026-12-01 15:03:30.086	T10016	2026-12-01 15:03:30.086	f		\N	\N	\N	\N	\N	\N
+2808	158	1349021622903902208		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
+2811	158	1349021757549449216		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
 15970	1104	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/158/49cc546f85ddc25eca817ddad8a65fe7.webp" alt="" width="367" height="489" /></p>	\N	0	6.00	1	\N	\N	B20240302428	2026-05-25 16:09:10	B20240302428	2026-05-31 08:26:02	f	\N	\N	\N	\N	平均旋转延迟3ms正确得3分；传输时间计算为0.19ms（应为0.2ms），结果有误得1分；综合公式列出正确但最终加法结果错误（12.39ms，应为9.4ms左右），公式对但结果错得2分。	1	\N
 15971	1104	1409954054150426624	<p><img src="http://24.233.1.135:9000/at-exam/student_work/133/3a1dcc9cfd760a92264f87efb24766c8.webp" alt="" width="367" height="489" /></p>	\N	0	7.00	1	\N	\N	B20240302428	2026-05-25 16:09:10	B20240302428	2026-05-31 08:27:12	f	\N	\N	\N	\N	FCFS调度算法移动顺序及结果均正确，得满分；SSTF调度算法在第三步选择磁道时逻辑错误（38之后应选14而非67），导致后续顺序偏差及结果错误（按标准扣过程分及结果分）；SCAN调度算法移动顺序正确，但计算结果有误（216，正确应为212），扣计算失误分。	1	\N
 15972	1104	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/37/87b737edca033900f3e7a8ef76ea550d.webp" alt="" /></p>	\N	0	3.00	1	\N	\N	B20240302428	2026-05-25 16:09:10	B20240302428	2026-05-31 08:27:20	f	\N	\N		\N	磁盘容量计算过程与结果均正确，得3分。平均寻道时间计算错误，平均移动磁道数公式应用错误（应为总磁道数/3，学生误用/2），导致后续计算全错，该部分得0分。	1	\N
@@ -76175,6 +76253,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16017	1107	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/218/bd532f53acb8be308728ac77aa35e99e.webp" alt="" width="363" height="170" /></p>	\N	0	10.00	1	\N	\N	B20240302419	2026-05-25 16:14:05	B20240302419	2026-05-31 09:16:38	f	\N	\N	\N	\N	回答非常完整且准确。左侧清晰定义了T、M、C三个变量；右侧文字正确指出了T（输入）与C（CPU处理）是并发（并行）执行的，因此并行时间取决于较长者即max(C,T)；最后正确推导出总时间为max(C,T)+M。逻辑清晰，结论正确。	1	\N
 16018	1107	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/12/a2cb0bf42fd5f250083d612b4b98ed9d.webp" alt="" width="363" height="197" /></p>	\N	0	10.00	1	\N	\N	B20240302419	2026-05-25 16:14:05	B20240302419	2026-05-31 09:16:49	f	\N	\N	\N	\N	回答正确。学生清晰地列出了平均访问时间的四个组成部分：平均寻道时间、平均旋转延迟、数据传输时间和控制器时延。计算过程完整，旋转延迟计算正确（6ms/2=3ms），传输时间计算正确（约0.2ms），最终求和结果9.4ms准确无误。格式规范，单位齐全。	1	\N
 16019	1107	1409954054150426624	<p><img src="http://24.233.1.135:9000/at-exam/student_work/227/18d21fadcdc404d24631167340dc34eb.webp" alt="" width="363" height="272" /></p>	\N	0	8.00	1	\N	\N	B20240302419	2026-05-25 16:14:05	B20240302419	2026-05-31 09:17:17	f	\N	\N	\N	\N	FCFS磁头移动顺序正确，但最后求和计算失误（应为391，写为401），扣0.83分；SSTF磁头移动顺序正确，但最后求和计算失误（应为158，写为157），扣0.83分；SCAN算法顺序及结果均正确，满分。总计约8分。	1	\N
+2820	158	1349022853634330624		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
+2823	158	1349023258363695104		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
 16020	1107	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/133/76c751b6a3febcc89bcb3a1d84ac92fa.webp" alt="" width="363" height="131" /></p>	\N	0	3.00	1	\N	\N	B20240302419	2026-05-25 16:14:05	B20240302419	2026-05-31 09:18:10	f	\N	\N		\N	磁盘容量计算部分，公式代入数值有误（扇区数误写为28，盘面数逻辑混乱导致结果出现200MB），但算出了基准值104857600B（100MB），酌情给1分；平均寻道时间计算结果正确（1.33ms），虽然公式一度写错但后续展示了正确的200/3步骤，给2分。	1	\N
 16022	1093	1409953993840529408	B	\N	0	4.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	f	sys	\N	\N	\N	\N	\N	\N
 16023	1093	1409953997212749824	A	\N	0	4.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	f	sys	\N	\N	\N	\N	\N	\N
@@ -76192,6 +76272,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16033	1093	1409954003462262784	<p>CPU的计算（C）与下一块数据的输入（T）可以并行进行，而数据传送（M）必须串行进行。具体分为两种情况：</p>\n<p>情况一：当 T &gt; C 时（输入慢，计算快） CPU处理完当前数据（耗时C）后，必须等待I/O设备将下一块数据输入完毕（耗时T）。此时，系统的瓶颈在于输入速度，处理一块数据的总时间取决于T，即 T + M；</p>\n<p>情况二：当 T &lt; C 时（输入快，计算慢） I/O设备早已将下一块数据输入完毕，但CPU还在处理当前数据（耗时C）。此时，系统的瓶颈在于CPU的处理速度，处理一块数据的总时间取决于C，即 C + M。</p>	\N	0	10.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-31 08:21:37	f		\N	\N	\N	学生准确定义了变量C、T、M的含义，清晰指出了CPU处理与数据输入可并行、数据传送需串行的核心原理，并通过分情况讨论正确推导出了总时间表达式，逻辑严密，完全符合评分标准，故给满分。	1	\N
 16034	1093	1409954053630332928	<p>1. 平均旋转延迟 磁盘转速为 10000转/分，那么旋转一圈所需的时间 = 60秒 &divide; 10000 = 0.006秒 = 6ms。 平均时间：6ms &divide; 2 = 3ms。</p>\n<p>2. 传输时间 = 数据量 &divide; 传输速率 = 4KB &divide; 20MB/s = 0.2ms。</p>\n<p> 总时间 = 平均寻道时间 + 平均旋转延迟 + 传输时间 + 控制器时延 总时间 = 6ms + 3ms + 0.2ms + 0.2ms = 9.4ms</p>	\N	0	10.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-31 08:21:41	f		\N	\N	\N	解题思路清晰，各步骤计算准确，单位完整，最终结果正确，给予满分。	1	\N
 16035	1093	1409954054150426624	<p>1. FCFS（先来先服务调度算法）</p>\n<p>访问顺序：30 &rarr; 38 &rarr; 6 &rarr; 37 &rarr; 100 &rarr; 14 &rarr; 124 &rarr; 65 &rarr; 67</p>\n<p>移动距离计算：</p>\n<p>30 &rarr; 38：|38 - 30| = 8</p>\n<p>38 &rarr; 6：|6 - 38| = 32</p>\n<p>6 &rarr; 37：|37 - 6| = 31</p>\n<p>37 &rarr; 100：|100 - 37| = 63</p>\n<p>100 &rarr; 14：|14 - 100| = 86</p>\n<p>14 &rarr; 124：|124 - 14| = 110</p>\n<p>124 &rarr; 65：|65 - 124| = 59</p>\n<p>65 &rarr; 67：|67 - 65| = 2</p>\n<p>总移动磁道数：8 + 32 + 31 + 63 + 86 + 110 + 59 + 2 = 391</p>\n<p>&nbsp;</p>\n<p>2. SSTF（最短寻道时间优先调度算法）</p>\n<p>访问顺序：30 &rarr; 37 &rarr; 38 &rarr; 65 &rarr; 67 &rarr; 100 &rarr; 124 &rarr; 14 &rarr; 6</p>\n<p>移动距离计算：</p>\n<p>30 &rarr; 37：|37 - 30| = 7</p>\n<p>37 &rarr; 38：|38 - 37| = 1</p>\n<p>38 &rarr; 65：|65 - 38| = 27</p>\n<p>65 &rarr; 67：|67 - 65| = 2</p>\n<p>67 &rarr; 100：|100 - 67| = 33</p>\n<p>100 &rarr; 124：|124 - 100| = 24</p>\n<p>124 &rarr; 14：|14 - 124| = 110</p>\n<p>14 &rarr; 6：|6 - 14| = 8</p>\n<p>总移动磁道数：7 + 1 + 27 + 2 + 33 + 24 + 110 + 8 = 212</p>\n<p>&nbsp;</p>\n<p>3. SCAN（扫描调度算法 / 电梯算法）</p>\n<p>访问顺序：30 &rarr; 37 &rarr; 38 &rarr; 65 &rarr; 67 &rarr; 100 &rarr; 124（到达最远端后掉头）&rarr; 14 &rarr; 6</p>\n<p>移动距离计算：</p>\n<p>30 &rarr; 37：|37 - 30| = 7</p>\n<p>37 &rarr; 38：|38 - 37| = 1</p>\n<p>38 &rarr; 65：|65 - 38| = 27</p>\n<p>65 &rarr; 67：|67 - 65| = 2</p>\n<p>67 &rarr; 100：|100 - 67| = 33</p>\n<p>100 &rarr; 124：|124 - 100| = 24</p>\n<p>124 &rarr; 14：|14 - 124| = 110</p>\n<p>&nbsp;14 &rarr; 6：|6 - 14| = 8</p>\n<p>总移动磁道数：7 + 1 + 27 + 2 + 33 + 24 + 110 + 8 = 212</p>	\N	0	8.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-31 08:22:10	f		\N	\N	\N	FCFS和SCAN算法回答正确。SSTF算法在磁头位于38时，未选择最近的14磁道而错误选择65，导致顺序和结果均错误；且SSTF与SCAN答案完全重复。	1	\N
+18250	1252	1444811905230311424	\N	javascript	1	\N	0	\N	\N	T10016	2026-12-02 22:55:56.421	T10016	2026-12-02 22:55:56.421	f	\N	\N		\N	\N	\N	\N
 16036	1093	1443921790916235264	<p> 容量 = 16 &times; 200 &times; 128 &times; 512 = 209,715,200 字节</p>\n<p>单位换算： 209,715,200 &divide; 1024 &divide; 1024 = 200 MB</p>\n<p>平均寻道时间 &asymp; (总磁道数 &divide; 3) &times; 单磁道移动时间 = (200 &divide; 3) &times; 0.02 ms &asymp; 66.67 &times; 0.02 ms =1.33 ms</p>	\N	0	4.00	1	\N	2026-05-25 16:15:05	B20240302403	2026-05-25 16:15:05	B20240302403	2026-05-31 08:22:24	f		\N		\N	容量计算中盘片数误代16导致结果翻倍，酌情扣1分；寻道时间部分计算准确且步骤完整，综合评定为4分	1	\N
 16038	1110	1409953993840529408	B	\N	0	4.00	1	\N	\N	B20240101327	2026-05-25 16:19:14	B20240101327	2026-05-25 16:19:14	f	sys	\N	\N	\N	\N	\N	\N
 16039	1110	1409953997212749824	A	\N	0	4.00	1	\N	\N	B20240101327	2026-05-25 16:19:14	B20240101327	2026-05-25 16:19:14	f	sys	\N	\N	\N	\N	\N	\N
@@ -76268,6 +76349,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16112	1086	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/161/b568eb45f570b5882685bdecfd83561d.webp" alt="" width="210" height="118" /></p>	\N	0	10.00	1	\N	\N	B20240302404	2026-05-25 16:28:52	B20240302404	2026-05-31 09:14:34	f	\N	\N	\N	\N	图片较为模糊，但依稀可辨认出特殊处理机、执行指令、可靠性、瓶颈等关键词，回答要点基本覆盖，酌情给满分。	1	\N
 16113	1086	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/187/c7dcecfb14663357a992875fa4b5493a.webp" alt="" width="210" height="84" /></p>	\N	0	10.00	1	\N	\N	B20240302404	2026-05-25 16:28:52	B20240302404	2026-05-31 09:14:44	f	\N	\N	\N	\N	答案要点齐全。虽然字迹较为潦草，但准确定义了T（输入时间）、M（传送到用户区时间）和C（处理时间）。明确指出了T与C可以并行（取最大值），而M必须串行，最终公式 max(C,T)+M 正确。	1	\N
 16114	1086	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/10/c0f5035242a0a0d54dc489c90a6718df.webp" alt="" width="84" height="210" /></p>	\N	0	10.00	1	\N	\N	B20240302404	2026-05-25 16:28:52	B20240302404	2026-05-31 09:14:48	f	\N	\N	\N	\N	作答完整，计算过程清晰，各步骤（旋转延迟、传输时间、总时间）均正确无误，最终结果准确。	1	\N
+18249	1252	1444811905310003200	<p>E2E第一次作答的简答内容</p>		1	\N	0	\N	\N	T10016	2026-12-02 22:55:56.42	T10016	2026-12-02 22:55:56.42	f	\N	\N		\N	\N	\N	\N
+2826	158	1349023369365950464		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
+2829	158	1349023539444977664		\N	1	0.00	1	\N	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	T10005	2025-05-27 02:39:32	f		\N	\N	\N	\N	\N	\N
 16115	1086	1409954054150426624	<p><img src="http://24.233.1.135:9000/at-exam/student_work/105/716511242659a5f6861eeb63d74151f2.webp" alt="" width="210" height="118" /></p>	\N	0	10.00	1	\N	\N	B20240302404	2026-05-25 16:28:52	B20240302404	2026-05-31 09:14:54	f	\N	\N	\N	\N	三个算法的磁头移动顺序及最终计算结果均正确。虽然图片较模糊，计算过程书写较为潦草，但核心逻辑和结果无误。	1	\N
 16118	1101	1409953993840529408	B	\N	0	4.00	1	\N	\N	B20240302429	2026-05-25 16:29:03	B20240302429	2026-05-25 16:29:03	f	sys	\N	\N	\N	\N	\N	\N
 16119	1101	1409953997212749824	A	\N	0	4.00	1	\N	\N	B20240302429	2026-05-25 16:29:03	B20240302429	2026-05-25 16:29:03	f	sys	\N	\N	\N	\N	\N	\N
@@ -76298,6 +76382,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16142	1109	1409954064137064448	B	\N	0	4.00	1	\N	\N	B20240101616	2026-05-25 16:30:10	B20240101616	2026-05-25 16:30:10	f	sys	\N	\N	\N	\N	\N	\N
 16143	1109	1409954001058926592	<p><img src="http://24.233.1.135:9000/at-exam/student_work/193/ea5e00a922ec1f8325fcc7321b75c7f2.webp" alt="" width="360" height="270" /></p>	\N	0	9.00	1	\N	\N	B20240101616	2026-05-25 16:30:10	B20240101616	2026-05-31 09:22:42	f	\N	\N	\N	\N	回答要点基本齐全。引入原因部分准确指出了设备独占、慢速（速度不匹配）、利用率低及无法共享等问题，逻辑清晰。好处部分准确提到了提升并行度和缓冲速度差异。但在核心思想部分，未提及利用磁盘（块设备）模拟的具体机制，仅提到了实现设备共享，扣1分。	1	\N
 16144	1109	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/173/fe093054bd390781026245da327711ca.webp" alt="" width="360" height="270" /></p>	\N	0	10.00	1	\N	\N	B20240101616	2026-05-25 16:30:10	B20240101616	2026-05-31 09:22:51	f	\N	\N	\N	\N	作答涵盖了关键得分点。第一问准确指出通道是独立的I/O处理机；第二问提到了避免瓶颈及通道故障时的设备切换（容灾能力），理由充分，逻辑清晰，给予满分。	1	\N
+2803	158	1352325535547658240		\N	1	0.00	1	2025-05-27 02:39:29	2025-05-27 02:39:29	T10005	2025-05-27 02:39:29	T10005	2025-05-27 02:39:29	f	\N	\N	\N	\N	\N	\N	\N
+3109	178	1348983580256243712		\N	1	0.00	1	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
+3113	178	1348984129055756288		\N	1	0.00	1	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
 16146	1109	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/157/dd1525b3c4f021d12cb3b0717340294b.webp" alt="" width="360" height="480" /></p>	\N	0	3.00	1	\N	\N	B20240101616	2026-05-25 16:30:10	B20240101616	2026-05-31 09:23:37	f	\N	\N	\N	\N	直接给出了正确答案9.4ms，但完全缺乏计算过程（如平均旋转延迟和传输时间的推导）。此外，卷面左侧显示有磁盘调度算法（FCFS）的解题内容，与本题（磁盘访问时间计算）不符，作答较为混乱。根据评分标准中直接给出结果无推导最高给3分的原则，酌情给3分。	1	\N
 16147	1109	1409954054150426624	<p><img src="http://24.233.1.135:9000/at-exam/student_work/111/2bcf1acf0bab499b902e5073ed21a881.webp" alt="" width="360" height="480" /></p>	\N	0	9.00	1	\N	\N	B20240101616	2026-05-25 16:30:10	B20240101616	2026-05-31 09:24:30	f	\N	\N	\N	\N	FCFS与SCAN算法的磁道访问顺序及计算结果均完全正确，得满分。SSTF算法中，磁头在38磁道后未选择最近的14磁道（距离24）而选择了65磁道（距离27），后续逻辑亦混乱，属于算法选择错误，按标准每错一步扣0.5分，共扣1分，得2.33分。总分9分。	1	\N
 16150	1105	1409953993840529408	B	\N	0	4.00	1	\N	\N	B20240302424	2026-05-25 16:30:18	B20240302424	2026-05-25 16:30:18	f	sys	\N	\N	\N	\N	\N	\N
@@ -76325,6 +76412,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16172	1098	1409954057690419200	A	\N	0	4.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-25 16:31:03	f	sys	\N	\N	\N	\N	\N	\N
 16173	1098	1409954065173057536	B	\N	0	4.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-25 16:31:03	f	sys	\N	\N	\N	\N	\N	\N
 16174	1098	1409954064137064448	B	\N	0	4.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-25 16:31:03	f	sys	\N	\N	\N	\N	\N	\N
+3117	178	1348984475350077440		\N	1	0.00	1	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
+3121	178	1348984737284362240		\N	1	0.00	1	\N	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	T10005	2025-06-24 03:41:22	f		\N	\N	\N	\N	\N	\N
+3098	178	1348981630412394496		\N	1	0.00	1	2025-06-24 03:40:33	2025-06-24 03:40:33	T10005	2025-06-24 03:40:33	T10005	2025-06-24 03:40:33	f	\N	\N	\N	\N	\N	\N	\N
 16175	1098	1409954001058926592	<p><img src="http://24.233.1.135:9000/at-exam/student_work/192/167c32f7868a0ca7aef594eda84f7dde.webp" alt="" width="354" height="523" /></p>	\N	0	9.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-31 09:29:58	f	\N	\N	\N	\N	回答逻辑清晰，准确指出了引入SPOOLing的原因（解决速度不匹配、独占设备限制）及带来的好处（提升并发度、利用率，缩短等待时间）。核心思想部分准确提到了虚拟共享（虚拟化概念）。扣分点在于未明确提及SPOOLing利用磁盘（块设备）作为存储介质进行模拟的核心机制，酌情扣1分。	1	\N
 16176	1098	1409954002141057024	<p><img src="http://24.233.1.135:9000/at-exam/student_work/99/d524cf20c025e397b03a37d905d5e047.webp" alt="" width="354" height="523" /></p>	\N	0	9.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-31 09:30:15	f	\N	\N	\N	\N	第一问回答准确，满分。第二问正确指出了系统的可靠性（故障时由其他通道接管）以及性能优化（动态调整连接关系），逻辑通顺。但未能明确提及通道价格昂贵导致数量有限从而形成瓶颈这一核心原因，酌情扣1分。	1	\N
 16177	1098	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/222/dd0225d683820ba1090d4f18df3c5715.webp" alt="" width="354" height="523" /></p>	\N	0	10.00	1	\N	\N	B20240302408	2026-05-25 16:31:03	B20240302408	2026-05-31 09:30:26	f	\N	\N	\N	\N	回答准确，涵盖了变量含义、并行原理及公式推导。明确指出了T与C可并行取最大值，M为串行传输，逻辑清晰，结论正确。	1	\N
@@ -76520,6 +76610,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16441	1125	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/176/ddaaa1bfe7a3bfd7604771165e49e825.webp" alt="" width="547" height="730" /></p>	\N	0	6.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:32	B20240302402	2026-05-31 15:39:04	f		\N	\N	\N	A答'根目录'可得分；B应填'usr'错答'一级目录'得0分；C应填'Lee'错答'用户'得0分；D、E虽有多余描述但核心答案正确，给分。	1	\N
 16442	1125	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/27/1f2d4e94e6d4f3a862a9e9e996718486.webp" alt="" width="547" height="730" /></p>	\N	0	9.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:32	B20240302402	2026-05-31 15:38:49	f		\N	\N	\N	计算过程逻辑正确，通过计算每盘块目录项数得出总盘块数，结果准确。平均访问次数计算结果正确，但未严谨写出公式 (N+1)/2，酌情扣 1 分。	1	\N
 16443	1125	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/206/62a639a0df28f796c43e2da93c161145.webp" alt="" width="547" height="730" /></p>	\N	0	10.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:33	B20240302402	2026-05-31 15:39:32	f		\N	\N	\N	学生作答完整且正确。首先正确计算了总盘块数为52428800（即50M），并正确通过比较2的幂次方（$2^{16} < 52428800$）分析出需要选用32位表项。最后正确计算出FAT占用空间为209715200B，计算过程和结果均符合要求。	1	\N
+3466	197	1375476006101585920		\N	1	0.00	1	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
+3471	197	1375477745181659136		\N	1	0.00	1	\N	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	T10005	2025-08-14 09:08:02	f		\N	\N	\N	\N	\N	\N
 16444	1125	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/35/8f8f1900a501a40a88af79290d6e0fc4.webp" alt="" width="547" height="730" /></p>	\N	0	10.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:33	B20240302402	2026-05-31 15:39:45	f		\N	\N	\N	答案正确。第一问计算式正确且结果正确（隐含了向上取整）；第二问公式正确，且明确标注了索引从0开始，逻辑清晰。	1	\N
 16445	1125	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/176/e6b5579f2b2d037806aaeb99628fa036.webp" alt="" width="547" height="730" /></p>	\N	0	4.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:33	B20240302402	2026-05-31 15:41:41	f		\N		\N	计算部分：盘块数计算正确；表项位数选用32位，虽与标准答案2.5字节不同，但逻辑通顺，酌情给分；总空间计算结果与标准答案不符，酌情扣0.5分。绘图部分：链接顺序及FAT表项对应关系描述准确，给满分。	1	\N
 16447	1125	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/13/c32d696cfa45c03891762f817cf78357.webp" alt="" width="547" height="730" /></p>	\N	0	4.00	1	\N	2026-05-27 16:43:51	B20240302402	2026-05-27 16:02:33	B20240302402	2026-05-31 15:40:15	f		\N		\N	逻辑块号计算正确（9），块内偏移量计算正确（783），物理盘块号查对（6）。虽未明确写出“直接索引”字样，但通过计算式隐含了该逻辑且结果正确，酌情给分。最终物理地址计算有误（6x1024+783应等于6927，学生算成6971），扣1分。	1	\N
@@ -76613,6 +76705,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16563	1127	1409954056604094464	<p>&nbsp;1. 计算硬盘的总盘块数： 硬盘容量为200GB = 200 &times; 1024MB = 200 &times; 1024 &times; 1024KB 盘块大小为4KB，因此总盘块数为： (200 &times; 1024 &times; 1024KB) &divide; 4KB = 52,428,800 个盘块</p>\n<p>2. 判断FAT表项长度： - 16位FAT表项最多可表示 2^16 = 65,536 个盘块，小于实际需要的52,428,800个，无法满足需求。 - 32位FAT表项最多可表示 2^32 个盘块，大于实际需要的数量，因此应选用**32位**表项。</p>\n<p>3. 计算FAT表占用的空间： 每个表项占32位（即4字节），因此FAT表总大小为： 52,428,800 &times; 4字节 = 209,715,200字节 = 200MB 答：应选用32位FAT表项，FAT表共需占用209715200字节（约200MB）的空间。</p>	\N	0	10.00	1	\N	\N	B20240101327	2026-05-27 16:08:23	B20240101327	2026-05-31 15:36:08	f	\N	\N	\N	\N	计算过程完整清晰，盘块数换算准确，逻辑分析到位，结论正确。完全符合评分标准，满分通过。	1	\N
 16564	1127	1409954056746700800	<p>答：① 位示图需要16个字；② 第i字第j位对应的盘块号为 (i-1)&times;32 + (j-1)。</p>	\N	0	8.00	1	\N	\N	B20240101327	2026-05-27 16:08:23	B20240101327	2026-05-31 15:36:16	f	\N	\N	\N	\N	第一问未展示计算过程扣 2 分；第二问公式对应 1 起始索引，逻辑正确满分	1	\N
 16565	1127	1443928616424574976	<p>计算FAT占用的存储空间：<br />&nbsp; &nbsp; &nbsp;盘块大小为1KB，硬盘大小为500MB，因此总盘块数 = 500MB &divide; 1KB = 500&times;1024KB &divide; 1KB = 512000个<br />&nbsp; &nbsp; &nbsp;每个FAT表项需表示一个盘块号，512000 &lt; 2^19，因此每个表项至少需要19位，实际使用2.5字节（或按3字节计算，通常取整为3字节/项）<br />&nbsp; &nbsp; FAT表总大小 = 512000 &times; 3字节 = 1536000字节 = 1500KB（或按19位计算为1216000字节，通常工程上按3字节/项）</p>\n<p>2. &nbsp;文件A的盘块链接与FAT情况：<br />&nbsp; &nbsp; 文件A占用盘块号：11、12、16、14，顺序为11&rarr;12&rarr;16&rarr;14，最后一个盘块的FAT项标记为结束符（如-1）。<br />&nbsp; &nbsp; FAT表中对应项如下：<br />&nbsp; &nbsp; FAT[11] = 12<br />&nbsp; &nbsp; FAT[12] = 16<br />&nbsp; &nbsp; FAT[16] = 14<br />&nbsp; &nbsp; FAT[14] = -1（或表示链尾的特殊值）</p>	\N	0	4.00	1	\N	\N	B20240101327	2026-05-27 16:08:23	B20240101327	2026-05-31 15:37:26	f	\N	\N		\N	盘块数计算正确；正确推导出表项需19位及2.5字节；FAT总空间计算采用3字节对齐（1500KB）而非标准2.5字节（1250KB），扣0.5分；文件链接顺序及FAT表项对应关系正确；未明确标明FCB指向起始块11，扣0.5分；使用-1表示EOF符合规范。	1	\N
+18251	1252	1769078400000000001	{"image":"lab-env-term:1.0","entries":[{"caseName":"编写 hello.c","weight":1.0,"passed":false,"message":"未进入实验环境","seq":1},{"caseName":"编译并运行验证","weight":1.0,"passed":false,"message":"未进入实验环境","seq":2}]}	\N	1	0.00	1	\N	\N	T10016	2026-12-02 22:55:56.422	T10016	2026-12-02 22:55:56.422	f	sys	\N	\N	[{"caseName":"编写 hello.c","weight":1.0,"passed":false},{"caseName":"编译并运行验证","weight":1.0,"passed":false}]	\N	\N	\N
 16567	1127	1443922147532738560	<p>字偏移量 9999 的物理地址转换：<br />① 计算逻辑盘块号和块内偏移：<br />盘块大小为1KB（1024字节），因此：<br />逻辑盘块号 = 9999 &divide; 1024 = 9（商）<br />块内偏移 = 9999 % 1024 = 783（余数）</p>\n<p>② 判断索引类型：<br />UNIX 索引节点中，前10个地址（i.addr(0)~i.addr(9)）为直接地址，对应盘块号0~9。<br />逻辑盘块号9属于直接地址范围，对应 i.addr(9)，其物理盘块号为 6。</p>\n<p>③ 物理地址：<br />物理盘块号为6，块内偏移为783，因此物理地址为：盘块6的起始地址 + 783。</p>	\N	0	5.00	1	\N	\N	B20240101327	2026-05-27 16:08:23	B20240101327	2026-05-31 15:36:20	f	\N	\N		\N	步骤清晰，计算准确，索引判断正确，最终物理地址完整。	1	\N
 16568	1127	1443922147562098688	<p>字偏移量 18000 的物理地址转换：<br />① 计算逻辑盘块号和块内偏移：<br />逻辑盘块号 = 18000 &divide; 1024 = 17（商）<br />块内偏移 = 18000 % 1024 = 592（余数）</p>\n<p>② 判断索引类型：<br />前10个直接地址（0~9），接下来1个一级间接地址（10），可表示256个盘块（10~265）。<br />逻辑盘块号17属于一级间接地址范围（10~265），对应 i.addr(10)，其物理盘块号为428。</p>\n<p>③ 查找一级间接地址块：<br />一级间接地址块（428号盘块）中，每个表项占4B，对应盘块10~265：<br />表项索引 = 17 - 10 = 7<br />在428号盘块中，第7个表项对应的物理盘块号为633（从图中结构可得）。</p>\n<p>④ 物理地址：<br />物理盘块号为633，块内偏移为592，因此物理地址为：盘块633的起始地址 + 592</p>	\N	0	5.00	1	\N	\N	B20240101327	2026-05-27 16:08:23	B20240101327	2026-05-31 15:36:24	f	\N	\N		\N	计算过程清晰正确，索引层级判断准确，物理地址转换步骤完整，符合评分标准。	1	\N
 16599	1141	1409954060529963008	D	\N	0	4.00	1	\N	2026-05-27 16:24:12	B20240302430	2026-05-27 16:09:45	B20240302430	2026-05-27 16:24:12	f	sys	\N	\N	\N	\N	\N	\N
@@ -76633,6 +76726,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16580	1122	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/21/75a37eb46ad8801b1838a805697543e4.jpeg" alt="" width="443" height="142" /></p>	\N	0	10.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:27:42	f	\N	\N	\N	\N	答案完全正确，书写清晰。A、B、C、D、E五个填空均符合树形目录结构逻辑，满分。	1	\N
 16581	1122	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/245/fdde5722289c42230eb0463820836f0e.jpeg" alt="" width="402" height="114" /></p>	\N	0	10.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:27:40	f	\N	\N	\N	\N	解答逻辑清晰，方法得当。虽然计算路径与参考答案略有不同（先算每块存放目录项数再算总块数，而非直接算总文件大小），但数学逻辑等价且结果正确。平均访问次数的计算结果符合评分标准要求，且对I/O过程的解释非常到位。给予满分。	1	\N
 16582	1122	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/6/95d5c5cb8d178b754c5dbd3cce76561b.jpeg" alt="" width="402" height="103" /></p>	\N	0	10.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:27:48	f	\N	\N	\N	\N	计算过程清晰，逻辑正确，结果准确。	1	\N
+18248	1252	1426533340340686848		\N	-1	0.00	0	2026-12-02 22:54:51.024	2026-12-02 22:55:56.413	T10016	2026-12-02 22:54:51.028	T10016	2026-12-02 22:55:56.421	f		\N	\N	\N	\N	\N	\N
+18252	1253	1426533340340686848	\N	\N	1	\N	0	2026-12-02 22:56:06.333	\N	T10016	2026-12-02 22:56:06.333	T10016	2026-12-02 22:56:06.333	f		\N	\N	\N	\N	\N	\N
 16583	1122	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/132/348bd2d8ad7382d60471eb0a65e33eed.jpeg" alt="" width="402" height="132" /></p>	\N	0	10.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:27:57	f	\N	\N	\N	\N	第一问列出了算式500/32并得出结果16字，处理正确。第二问公式32*i+j正确。虽然第二问无文字推导，根据评分标准给满分。	1	\N
 16584	1122	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/202/042b011aa960770deba0ae75ea6b0d65.png" alt="" width="402" height="241" /></p>	\N	0	5.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:29:40	f	\N	\N		\N	计算准确，FAT表项映射关系正确（11->12, 12->16, 16->14, 14->EOF），FCB首块号标注正确，EOF标志明确。	1	\N
 16586	1122	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/232/2af5ba5dab327cfb3afb46001aced696.jpeg" alt="" width="402" height="77" /></p>	\N	0	3.00	1	\N	\N	B20240302407	2026-05-27 16:08:58	B20240302407	2026-05-31 15:28:14	f	\N	\N		\N	逻辑盘块号和块内偏移量计算正确，正确判定为直接索引方式。但缺失查表获取的物理块号及最终物理地址结果，酌情扣除物理块号检索和最终结论的分数。	1	\N
@@ -76663,6 +76758,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16622	1132	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/25/042e05f8398757ed435c7e6bbc61044f.webp" alt="" width="567" height="95" /></p>	\N	0	10.00	1	\N	\N	B20240302427	2026-05-27 16:10:23	B20240302427	2026-05-31 16:22:25	f	\N	\N	\N	\N	计算过程清晰，盘块数计算正确（200GB/4KB=50M）。逻辑分析准确，指出50M超过16位范围且计算出至少需要26位，因此选用32位是正确的。后续计算32位即4B，并正确算出FAT占用空间为200MB，单位标注正确。满分。	1	\N
 16623	1132	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/225/0d00c92f9649eb61c264d47ce992b804.webp" alt="" width="567" height="52" /></p>	\N	0	10.00	1	\N	\N	B20240302427	2026-05-27 16:10:23	B20240302427	2026-05-31 16:22:31	f	\N	\N	\N	\N	第一问计算过程清晰，正确得出16个字；第二问公式正确，且补充了索引范围说明，逻辑严密，完全符合评分标准。	1	\N
 16624	1132	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/157/b60936e204a5f1b25edc9d850b1f2f38.webp" alt="" width="567" height="153" /></p>	\N	0	5.00	1	\N	\N	B20240302427	2026-05-27 16:10:23	B20240302427	2026-05-31 16:23:46	f	\N	\N		\N	计算部分：总盘块数、表项位数及总存储空间计算均正确。绘图部分：FCB指向正确，FAT表项对应关系准确（11->12, 12->16, 16->14, 14->EOF），链接顺序逻辑正确，满分。	1	\N
+18253	1254	1426533340340686848	\N	\N	1	\N	0	2026-12-02 22:59:43.149	\N	T10016	2026-12-02 22:59:43.157	T10016	2026-12-02 22:59:43.149	f		\N	\N	\N	\N	\N	\N
 16626	1132	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/21/f8ce27d0edde1959e26a295ce9f11667.webp" alt="" width="567" height="52" /></p>	\N	0	5.00	1	\N	\N	B20240302427	2026-05-27 16:10:23	B20240302427	2026-05-31 16:22:36	f	\N	\N		\N	计算过程正确，逻辑盘块号为9，块内偏移为783。正确判断为直接索引，查得物理盘块号为6。结果完整。	1	\N
 16627	1132	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/134/cd298275d7a24be60e7c17f945128402.webp" alt="" width="567" height="56" /></p>	\N	0	5.00	1	\N	\N	B20240302427	2026-05-27 16:10:23	B20240302427	2026-05-31 16:22:47	f	\N	\N		\N	作答完整且正确。准确计算了逻辑盘块号17和块内偏移量592；正确判断索引层级为一级间接索引，并查得索引块号428及物理盘块号633；最终物理地址构成要素齐全。	1	\N
 16678	1123	1409954064044789760	B	\N	0	4.00	1	\N	\N	B20240302401	2026-05-27 16:19:59	B20240302401	2026-05-27 16:19:59	f	sys	\N	\N	\N	\N	\N	\N
@@ -76684,6 +76780,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16641	1140	1409954035099897856	<div>1、计算每个盘块能存放的目录项数：<br />\n<div>&nbsp;</div>\n&nbsp; &nbsp; &nbsp;盘块大小为 <span aria-hidden="true">1&nbsp;KB=1024&nbsp;B</span>，每个 FCB 占 <span aria-hidden="true">64&nbsp;B</span></div>\n<p>&nbsp; &nbsp; &nbsp;1024/64=16个/盘块</p>\n<div>2、计算目录项占用的盘块总数：</div>\n<p><span aria-hidden="true">&nbsp; &nbsp; &nbsp; 163200​=200 个盘块</span></p>\n<div>3、计算平均访问磁盘次数：<br />\n<div>&nbsp;</div>\n&nbsp; &nbsp; &nbsp; &nbsp;单级目录是顺序查找，平均需要查找一半的盘块</div>\n<p><span aria-hidden="true">&nbsp; &nbsp; &nbsp; &nbsp;2200+1​=100.5&asymp;101 次</span></p>	\N	0	10.00	1	\N	2026-05-27 16:45:11	B20240302408	2026-05-27 16:11:29	B20240302408	2026-05-31 16:58:28	f		\N	\N	\N	思路清晰，计算过程完整且正确。虽未直接计算目录总大小，但通过每块容纳项数求出盘块数，逻辑严谨。平均访问次数公式与结果均正确。	1	\N
 16642	1140	1409954056604094464	<div>1、计算总盘块数<br />\n<div>&nbsp;</div>\n硬盘容量：<span aria-hidden="true">200&nbsp;GB=200&times;10243&nbsp;B</span>\n<div>&nbsp;</div>\n盘块大小：<span aria-hidden="true">4&nbsp;KB=4&times;1024&nbsp;B</span>\n<div>&nbsp;</div>\n总盘块数：</div>\n<p><span aria-hidden="true">N=4&times;1024200&times;10243​=52,428,800</span></p>\n<p>&nbsp;</p>\n<div>2、判断 FAT 表项长度</div>\n<div>\n<p>16 位表项最多可表示：<span aria-hidden="true">216=65,536</span> 个盘块，小于 <span aria-hidden="true">52,428,800</span>，不够用。</p>\n<p>32 位表项最多可表示：<span aria-hidden="true">232</span> 个盘块，远大于 <span aria-hidden="true">52,428,800</span>，足够使用。</p>\n<p>因此，FAT 表项长度应选用 32 位。</p>\n<p>&nbsp;</p>\n</div>\n<div>3、计算 FAT 表占用空间<br />\n<div>&nbsp;</div>\n每个表项占 <span aria-hidden="true">32&nbsp;位=4&nbsp;字节</span>，总空间：</div>\n<p><span aria-hidden="true">52,428,800&times;4&nbsp;B=209,715,200&nbsp;B=200&nbsp;MB</span></p>	\N	0	10.00	1	\N	2026-05-27 16:45:11	B20240302408	2026-05-27 16:11:29	B20240302408	2026-05-31 16:58:49	f		\N	\N	\N	作答逻辑清晰，计算过程完整。总盘块数计算正确（按二进制换算逻辑自洽），表项长度分析透彻，FAT 空间计算无误且单位正确。尽管盘块具体数值因换算标准差异与标准答案 50M 略有不同，但计算过程正确且结果 FAT 大小同为 200MB，符合评分标准中关于数量级混用不予扣分的规定。	1	\N
 16643	1140	1409954056746700800	<div>\n<h4>① &nbsp;位示图需要的字数</h4>\n</div>\n<div>\n<div>每个字可表示 32 个盘块：\n<div>&nbsp;</div>\n<span aria-hidden="true">字数=&lceil;500​/32&rceil;=16 个字</span></div>\n</div>\n<div>\n<h4>② 第 <span aria-hidden="true">i</span> 字第 <span aria-hidden="true">j</span> 位对应的盘块号</h4>\n</div>\n<div>\n<div>公式：\n<div>&nbsp;</div>\n<span aria-hidden="true">盘块号=i&times;32+j</span>\n<div>&nbsp;</div>\n（其中 <span aria-hidden="true">i</span> 从 0 开始计数，<span aria-hidden="true">j</span> 从 0 开始计数）</div>\n</div>	\N	0	10.00	1	\N	2026-05-27 16:45:11	B20240302408	2026-05-27 16:11:29	B20240302408	2026-05-31 16:58:52	f		\N	\N	\N	作答完整准确。第一问计算式清晰，正确向上取整得出16个字。第二问公式正确，索引范围说明明确。满分。	1	\N
+18254	1255	1426533340340686848		\N	1	\N	0	2026-12-02 23:00:02.377	2026-12-02 23:00:02.377	T10016	2026-12-02 23:00:02.378	T10016	2026-12-02 23:00:02.377	f		\N	\N	\N	\N	\N	\N
+12263	200	1348969774884982784		\N	1	0.00	1	\N	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	T10005	2026-01-05 16:40:59	f		\N	\N	\N	\N	\N	\N
+3521	201	1349019088353103872		\N	1	0.00	1	\N	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	T10005	2025-08-28 01:07:23	f		\N	\N	\N	\N	\N	\N
 16644	1140	1443928616424574976	<p>一、FAT 占用空间计算</p>\n<p>1、总盘块数： <span aria-hidden="true">1&nbsp;KB500&nbsp;MB​=1&nbsp;KB500&times;1024&nbsp;KB​=512000&nbsp;个</span></p>\n<p>2、表项长度：取 4B（32 位，可覆盖 512000 个盘块）</p>\n<p>3、FAT 总空间： <span aria-hidden="true">512000&times;4&nbsp;B=2000&nbsp;KB</span></p>\n<p>&nbsp;</p>\n<p><span aria-hidden="true">二、文件 A 的链接与 FAT 表</span></p>\n<p><span aria-hidden="true">盘块链接：11 &rarr; 12 &rarr; 16 &rarr; 14（14 为最后一块）</span></p>\n<p><span aria-hidden="true">FAT 表项：</span></p>\n<p><span aria-hidden="true">| 盘块号 | 表项值 |</span></p>\n<p><span aria-hidden="true">|--------|--------|</span></p>\n<p><span aria-hidden="true">| 11 | 12 |</span></p>\n<p><span aria-hidden="true">| 12 | 16 |</span></p>\n<p><span aria-hidden="true">| 16 | 14 |</span></p>\n<p><span aria-hidden="true">| 14 | -1（结束） |</span></p>\n<div>\n<div>\n<div>\n<div>\n<div>\n<div>\n<div>结论：FAT 占用2000KB空间，文件 A 链接如上。</div>\n</div>\n</div>\n</div>\n</div>\n</div>\n</div>\n<div>\n<div>\n<div>\n<div>&nbsp;</div>\n</div>\n</div>\n</div>	\N	0	5.00	1	\N	2026-05-27 16:45:11	B20240302408	2026-05-27 16:11:29	B20240302408	2026-05-31 16:59:43	f		\N		\N	计算思路正确，采用字节对齐符合工程实际；链接顺序与FAT表项对应关系准确，结束标志标注清晰。整体作答规范，给予满分。	1	\N
 16646	1140	1443922147532738560	<p>1.盘块号：9999 &divide; 1024 = 9（余 783）<br />2.属于直接地址范围（0~9），对应 i.addr(9)<br />3.查图：i.addr(9)=6，物理盘块号为 6，偏移量 783<br />4.物理地址：6&times;1024 + 783 = 6927</p>	\N	0	5.00	1	\N	2026-05-27 16:45:11	B20240302408	2026-05-27 16:11:29	B20240302408	2026-05-31 16:59:01	f		\N		\N	步骤清晰计算准确正确判断直接索引并查得物理块号6偏移量计算无误最终结果正确满分	1	\N
 17531	1175	1409954064044789760	B	\N	0	4.00	1	\N	\N	B20240103214	2026-05-28 14:26:05	B20240103214	2026-05-28 14:26:05	f	sys	\N	\N	\N	\N	\N	\N
@@ -76724,6 +76823,11 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16685	1123	1443928616424574976	<p>1. FAT存储空间计算</p>\n<p>500MB=512000KB，盘块1KB，总盘块数512000个。</p>\n<p>FAT表项3字节，FAT总大小=512000&times;3=1536000字节=1500KB。</p>\n<p>2.&nbsp;文件链接与FAT</p>\n<p>文件盘块顺序：11&rarr;12&rarr;16&rarr;14</p>\n<p>FAT表：</p>\n<p>盘块11：存12</p>\n<p>盘块12：存16</p>\n<p>盘块16：存14</p>\n<p>盘块14：存结束标记</p>\n<p>其余空闲盘块FAT项标记为空闲。</p>	\N	0	5.00	1	\N	\N	B20240302401	2026-05-27 16:19:59	B20240302401	2026-05-31 17:45:12	f	\N	\N		\N	计算逻辑自洽，表项按3字节处理符合工程实际，链接顺序与FAT映射关系准确，答案完整正确。	1	\N
 16687	1123	1443922147532738560	<p>1. 基础参数</p>\n<p>盘块大小 = 1KB = 1024字节</p>\n<p>UNIX索引节点：i.addr(0)~i.addr(9) 是直接地址（共10个，0-9号逻辑盘块）</p>\n<p>每个盘块可存256个盘块号</p>\n<p>2.&nbsp;偏移量定位</p>\n<p>逻辑盘块号 = 9999 &divide; 1024 = 第9号逻辑盘块</p>\n<p>块内偏移 = 9999 - 9&times;1024 = 783字节</p>\n<p>3.&nbsp;索引匹配</p>\n<p>第9号逻辑盘块，刚好落在直接地址区</p>\n<p>直接地址第9项：i.addr(9) = 6</p>\n<p>&nbsp;</p>\n<p>最终物理地址:</p>\n<p>物理盘块号为6，块内偏移783字节</p>\n<p>实际物理字节地址 = 6&times;1024 + 783</p>\n<p>结论：偏移9999对应的物理盘块为6号，块内偏移783</p>	\N	0	5.00	1	\N	\N	B20240302401	2026-05-27 16:19:59	B20240302401	2026-05-31 17:44:27	f	\N	\N		\N	计算过程清晰，逻辑盘块号、块内偏移量及直接索引查找均正确，结果完整。	1	\N
 16688	1123	1443922147562098688	<p>1.&nbsp;基础规则</p>\n<p>盘块大小1KB=1024字节</p>\n<p>i节点结构：</p>\n<p>&nbsp;直接块：0-9号（共10个，覆盖逻辑块0~9）</p>\n<p>​一级间接块：i.addr(10)，每个间接块存256个盘块号，覆盖逻辑块10~265</p>\n<p>2.&nbsp;定位逻辑块与偏移</p>\n<p>逻辑盘块号 = 18000 &divide; 1024 = 17号</p>\n<p>块内偏移 = 18000 - 17&times;1024 = 592字节</p>\n<p>3.&nbsp;索引层级判断</p>\n<p>17号逻辑块 &gt; 9号直接块，落在一级间接块范围</p>\n<p>一级间接块地址：i.addr(10)=428</p>\n<p>在一级间接块内的序号 = 17 - 10 = 7</p>\n<p>从428号索引块中，取出第7项物理盘块号=70</p>\n<p>物理结果:</p>\n<p>物理盘块号=70，块内偏移=592字节</p>	\N	0	4.00	1	\N	\N	B20240302401	2026-05-27 16:19:59	B20240302401	2026-05-31 17:44:56	f	\N	\N		\N	学生正确计算了逻辑盘块号和块内偏移量，正确判断索引层级并找到间接索引块号，索引块内偏移量计算正确。但在查表时物理盘块号读取错误，导致最终结果错误。过程清晰，酌情给分。	1	\N
+18257	1255	1769078400000000001		\N	1	\N	0	\N	2026-12-02 23:02:02.491	T10016	2026-12-02 23:02:02.491	T10016	2026-12-02 23:02:02.491	f		\N	\N	\N	\N	\N	\N
+12414	811	1409954229405224960		\N	-1	0.00	0	\N	2026-03-12 22:51:06	B20240302404	2026-03-12 16:46:07	B20240302404	2026-03-12 22:51:06	f		\N	\N	\N	\N	\N	\N
+18255	1255	1444811905310003200	<p>第二次作答的内容，等待教师作废。补一句触发保存</p>\n<p>再触发一次</p>		1	\N	0	\N	2026-12-02 23:02:02.46	T10016	2026-12-02 23:02:02.46	T10016	2026-12-02 23:02:02.46	f		\N		\N	\N	\N	\N
+18256	1255	1444811905230311424	\N	javascript	1	\N	0	\N	2026-12-02 23:02:02.475	T10016	2026-12-02 23:02:02.475	T10016	2026-12-02 23:02:02.475	f		\N		\N	\N	\N	\N
+12429	814	1409954229380059136		\N	1	0.00	1	\N	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	B20240302304	2026-03-12 18:44:07	f		\N	\N	\N	\N	\N	\N
 16689	1123	1443922147604041728	<p>1. 定位逻辑块</p>\n<p>逻辑盘块号 = 420000 &divide; 1024 = 410号</p>\n<p>块内偏移 = 420000 - 410&times;1024 = 160字节</p>\n<p>2.&nbsp;索引层级判断</p>\n<p>直接块：覆盖0-9</p>\n<p>​一级间接：覆盖10-265</p>\n<p>​二级间接：i.addr(11)=9123，覆盖266~65785号</p>\n<p>410号逻辑块，落在二级间接块范围</p>\n<p>3.&nbsp;二级间接寻址</p>\n<p>外层索引序号 = (410 - 266) &divide; 256 = 0</p>\n<p>内层索引序号 = (410 - 266) % 256 = 144</p>\n<p>先从9123号顶级二级块，取出第0项=331</p>\n<p>再从331号次级索引块，取出第144项=335</p>\n<p>物理结果:</p>\n<p>物理盘块号=335，块内偏移=160字节</p>	\N	0	5.00	1	\N	\N	B20240302401	2026-05-27 16:19:59	B20240302401	2026-05-31 17:45:03	f	\N	\N		\N	中文写的简短扣分原因和评语	1	\N
 16691	1135	1409954023410372608	D	\N	0	4.00	1	\N	2026-05-27 16:33:12	B20240302412	2026-05-27 16:20:42	B20240302412	2026-05-27 16:33:12	f	sys	\N	\N	\N	\N	\N	\N
 16692	1135	1409954023838191616	C	\N	0	4.00	1	\N	2026-05-27 16:33:12	B20240302412	2026-05-27 16:20:42	B20240302412	2026-05-27 16:33:12	f	sys	\N	\N	\N	\N	\N	\N
@@ -76820,6 +76924,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16778	1136	1409954056604094464	<p>1. 单位换算：200GB=200&times;1024&times;1024&times;1024 B，盘块大小4KB=4&times;1024B</p>\n<p>总盘块数量=200&times;1024&sup3; &divide; (4&times;1024)=52428800块</p>\n<p>2.&nbsp;16位FAT最多寻址2&sup1;⁶=65536个盘块，小于总盘块数；32位FAT可寻址2&sup3;&sup2;个盘块，满足需求，因此选用32位表项</p>\n<p>3. FAT总占用字节：52428800&times;32&divide;8=209715200 字节</p>	\N	0	9.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:30:58	f	\N	\N	\N	\N	第一部分计算与逻辑分析完整，结论正确得满分。第二部分计算过程正确且数值准确，但未按要求将最终单位标注为MB，按规定扣1分。作答思路清晰，步骤规范。	1	\N
 16779	1136	1409954056746700800	<p>① 总盘块500，字长32位</p>\n<p>所需字数=&lceil;500&divide;32&rceil;=16个字</p>\n<p>② 第i字、第j位对应的盘块号：i&times;32+j（i、j均从0开始编号）</p>	\N	0	10.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:31:06	f	\N	\N	\N	\N	第一问正确列出计算式并向上取整得出16个字，符合要求；第二问准确给出盘块号计算公式32×i+j，且明确标注索引起始值，逻辑清晰。作答规范完整，给予满分。	1	\N
 16780	1136	1443928616424574976	<p>总盘块：500MB/1KB=512000块，FAT每项4B，总占用512000&times;4=2048000B</p>\n<p>(1)FAT设置：FAT[11]=12，FAT[12]=16，FAT[16]=14，FAT[14]=-1；链式顺序：11&rarr;12&rarr;16&rarr;14</p>	\N	0	4.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:32:01	f	\N	\N		\N	总分4分。盘块总数计算正确。FAT表项按4B计算而非题目期望的2.5B扣0.5分，最终存储量结果及单位扣0.5分。链式顺序正确，负一作结束标志合理且指针关系明确，该部分得满分。整体作答逻辑清晰。	1	\N
+12479	821	1409954229405224960		\N	1	0.00	1	\N	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	B20240302424	2026-03-14 11:11:52	f		\N	\N	\N	\N	\N	\N
 16782	1136	1443922147532738560	<p>1.&nbsp;计算块号与块内偏移</p>\n<p>块号=9，块内偏移=783</p>\n<p>​2.&nbsp;9属于直接地址&nbsp;i.addr(9)=6&nbsp;</p>\n<p>物理地址：盘块6，块内偏移783</p>	\N	0	5.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:31:13	f	\N	\N		\N	步骤清晰，计算准确，索引方式判断与物理块号检索均正确，完全符合评分标准，给予满分	1	\N
 16783	1136	1443922147562098688	<p>1.&nbsp;计算块号与块内偏移</p>\n<p>块号=17，块内偏移=592</p>\n<p>总直接地址仅覆盖0~9号块，17号块属于一级间接地址&nbsp;i.addr(10)=428&nbsp;</p>\n<p>在一级索引块428内下标为7，查表对应物理盘块号633</p>\n<p>物理地址：盘块633，块内偏移592</p>	\N	0	5.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:31:24	f	\N	\N		\N	步骤完整清晰，块号与偏移量计算准确，正确识别一级间接索引并查表得物理块号633，最终结果正确，给予满分。	1	\N
 16784	1136	1443922147604041728	<p>盘块大小1024B</p>\n<p>&nbsp;1.&nbsp;块号=420000&divide;1024=410，块内偏移=420000%1024=160</p>\n<p>2.&nbsp;直接块0~9、一级间接0~255，合计覆盖0~265号块，410超出范围，使用二级间接i.addr(11)=9123</p>\n<p>3.&nbsp;一级索引下标：410//256=154，二级索引下标：410%256=154</p>\n<p>4.&nbsp;对照结构图，二级索引顶层块9123，下标154对应索引块331；索引块331下标154对应物理盘块984</p>\n<p>&nbsp;最终结果</p>\n<p>&nbsp;物理地址：盘块984，块内偏移160</p>	\N	0	3.00	1	\N	\N	B20240302426	2026-05-27 16:28:51	B20240302426	2026-05-31 16:31:42	f	\N	\N		\N	逻辑块号与偏移量计算正确得1分。能正确判断索引级别并定位二级索引块得1分。但在计算二级索引下标时未减去直接块与一级索引覆盖范围，导致后续查表下标错误，最终物理块号错误。推导过程完整但计算逻辑有偏差，酌情给3分。建议复习多级索引范围划分。	1	\N
@@ -76838,6 +76943,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16797	1131	1409954056604094464	<p>已知：硬盘容量 = 200GB，盘块大小 = 4KB，FAT表项长度 = 16位（即2字节）。</p>\n<p>&nbsp;</p>\n<p>1.&nbsp;计算总盘块数：</p>\n<p>硬盘容量换算：200GB = 200 &times; 1024 &times; 1024 KB = 209715200 KB</p>\n<p>总盘块数 = 硬盘总容量 &divide; 盘块大小 = 209715200 KB &divide; 4 KB = 52428800 个</p>\n<p>​</p>\n<p>2.&nbsp;计算FAT表占用空间：</p>\n<p>FAT表项数量与盘块数相等，每个表项占2字节：</p>\n<p>FAT表占用字节数 = 盘块总数 &times; 表项字节数 = 52428800 &times; 2 = 104857600 字节</p>\n<p>&nbsp;</p>\n<p>答：FAT表共须占用 104857600 字节（约100MB）的空间。</p>	\N	0	5.00	1	\N	\N	B20240302420	2026-05-27 16:29:50	B20240302420	2026-05-31 15:22:56	f	\N	\N	\N	\N	盘块数计算正确。但未分析50M盘块已超16位寻址上限，错误选用16位表项，导致后续计算基数错误。鉴于过程清晰，按标准酌情给过程分。	1	\N
 16798	1131	1409954056746700800	<p>已知：磁盘盘块总数 = 500个（编号0~499），位示图字长 = 32位。</p>\n<p>&nbsp;</p>\n<p>位示图中，盘块号与字、位的映射关系为（i、j均从0开始计数）：</p>\n<p>盘块号 = 字序号 &times; 字长 + 位序号</p>\n<p>即：盘块号 = i &times; 32 + j</p>\n<p>&nbsp;</p>\n<p>验证：该公式可覆盖0~511号盘块，满足0~499号盘块的管理需求。</p>\n<p>&nbsp;</p>\n<p>答：第i字第j位对应的盘块号为 i &times; 32 + j（i、j从0开始计数）。</p>	\N	0	5.00	1	\N	\N	B20240302420	2026-05-27 16:29:50	B20240302420	2026-05-31 15:23:09	f	\N	\N	\N	\N	第二问公式正确且说明了索引起始值与验证逻辑，得5分。但完全遗漏第一问计算所需字数的过程，该问不得分。总分5分。答题时请注意审题完整，避免漏答。	1	\N
 16799	1131	1443928616424574976	<p>已知条件：盘块大小 = 1KB，硬盘容量 = 500MB，采用显式链接（FAT文件系统）分配方式。</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>(1) 计算FAT表占用的存储空间</p>\n<p>&nbsp;</p>\n<p>1.&nbsp;先计算硬盘总盘块数：</p>\n<p>硬盘容量换算：&nbsp;500MB = 500 &times; 1024 KB&nbsp;</p>\n<p>总盘块数 = 硬盘总容量 &divide; 盘块大小</p>\n<p>&nbsp;= (500 &times; 1024 KB) &divide; 1 KB = 512000 个盘块&nbsp;</p>\n<p>​</p>\n<p>2.&nbsp;确定FAT表项的长度：</p>\n<p>盘块总数为512000，需要能表示0~511999的编号，因此表项长度至少为19位（2^19=524288，可覆盖512000），实际FAT系统中通常采用16位、32位等整数字长，这里按标准的16位（2字节）表项计算：</p>\n<p>FAT表占用空间 = 盘块总数 &times; 表项字节数</p>\n<p>&nbsp;= 512000 &times; 2 B = 1024000 B = 1000 KB &asymp; 0.98 MB&nbsp;（若按32位表项计算，则占用空间为 &nbsp;512000 &times; 4 B = 2048000 B = 2000 KB &asymp; 1.95 MB&nbsp;，题目未指定表项长度，通常默认16位即可。）</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>(2) 文件A的盘块链接情况与FAT表表示</p>\n<p>&nbsp;</p>\n<p>文件A占用的盘块：第11、12、16、14个盘块（按顺序排列为：11 &rarr; 12 &rarr; 16 &rarr; 14）</p>\n<p>&nbsp;</p>\n<p>- 盘块间的链接关系：</p>\n<p>盘块11的下一个盘块号是12；</p>\n<p>盘块12的下一个盘块号是16；</p>\n<p>盘块16的下一个盘块号是14；</p>\n<p>盘块14是文件的最后一个盘块，下一个盘块号标记为结束符（如&nbsp;-1&nbsp;或&nbsp;0xFFFF&nbsp;，FAT系统中用特殊值表示链尾）。</p>\n<p>​</p>\n<p>- FAT表的对应表示（文字描述）：</p>\n<p>FAT[11] = 12</p>\n<p>FAT[12] = 16</p>\n<p>FAT[16] = 14</p>\n<p>FAT[14] = -1（或结束标记）</p>	\N	0	4.00	1	\N	\N	B20240302420	2026-05-27 16:29:50	B20240302420	2026-05-31 15:24:02	f	\N	\N		\N	总盘块数计算正确。表项长度未严格按理论要求推导为2.5字节而采用16位标准，导致存储空间计算结果有偏差，酌情扣1分。链接顺序正确且清晰标明EOF及FAT对应关系，逻辑完整，值得肯定。	1	\N
+18258	1256	1426533340340686848	\N	\N	1	\N	0	2026-12-02 23:12:15.634	\N	T10016	2026-12-02 23:12:15.635	T10016	2026-12-02 23:12:15.634	f		\N	\N	\N	\N	\N	\N
 16818	1138	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/174/8a520a5e8252cffe5d4cdab6742d8cfb.jpeg" alt="" /></p>	\N	0	2.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-31 16:05:43	f	\N	\N		\N	计算部分：盘块数按512000计算（标准500K），表项按4字节（标准2.5字节），虽逻辑自洽但未按标准答案推导，扣2分。画图部分：仅写出链接顺序，未绘制FAT表结构，扣1分。	1	\N
 16801	1131	1443922147532738560	<p>步骤1：计算逻辑盘块号与块内偏移</p>\n<p>&nbsp;</p>\n<p>字偏移量为9999（字节），盘块大小为1024字节：</p>\n<p>&nbsp;</p>\n<p>- 逻辑盘块号 = &nbsp;9999 &divide; 1024 = 9&nbsp;（商，取整数部分）</p>\n<p>​</p>\n<p>- 块内偏移 = &nbsp;9999 % 1024 = 783&nbsp;（余数）</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>步骤2：判断逻辑盘块号的索引类型</p>\n<p>&nbsp;</p>\n<p>UNIX索引节点结构（题目图中）包含：</p>\n<p>&nbsp;</p>\n<p>- 直接地址：&nbsp;i.addr(0)~i.addr(9)&nbsp;，共10个，对应逻辑盘块号&nbsp;0~9&nbsp;</p>\n<p>​</p>\n<p>- 一级间接地址：&nbsp;i.addr(10)&nbsp;，对应逻辑盘块号&nbsp;10~265&nbsp;</p>\n<p>​</p>\n<p>- 二级间接地址：&nbsp;i.addr(11)&nbsp;，对应逻辑盘块号&nbsp;266~65793&nbsp;</p>\n<p>​</p>\n<p>- 三级间接地址：&nbsp;i.addr(12)&nbsp;，对应逻辑盘块号&nbsp;65794~16777215&nbsp;</p>\n<p>&nbsp;</p>\n<p>逻辑盘块号&nbsp;9&nbsp;属于直接地址范围（0~9），因此直接查找索引节点的对应地址项。</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>步骤3：获取物理盘块号并计算物理地址</p>\n<p>&nbsp;</p>\n<p>从图中可知，&nbsp;i.addr(9)&nbsp;对应的物理盘块号为&nbsp;6&nbsp;。</p>\n<p>物理地址计算公式：</p>\n<p>物理地址 = 物理盘块号 &times; 盘块大小 + 块内偏移</p>\n<p>= &nbsp;6 &times; 1024 + 783&nbsp;</p>\n<p>= &nbsp;6144 + 783&nbsp;</p>\n<p>= &nbsp;6927&nbsp;（字节）</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>&nbsp;</p>\n<p>答：字偏移量9999对应的物理地址为 6927字节（物理盘块号为6，块内偏移783）。</p>	\N	0	5.00	1	\N	\N	B20240302420	2026-05-27 16:29:50	B20240302420	2026-05-31 15:23:16	f	\N	\N		\N	作答步骤清晰完整，逻辑盘块号与偏移量计算正确，准确判定为直接索引并查出物理块号，最终物理地址换算无误。符合所有评分要点，给予满分。	1	\N
 17797	1152	1409954064044789760	A	\N	1	0.00	1	\N	\N	B20240302307	2026-05-28 14:53:14	B20240302307	2026-05-28 14:53:14	f	sys	\N	\N	\N	\N	\N	\N
@@ -76857,6 +76963,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16812	1138	1409954060529963008	A	\N	1	0.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-27 16:32:06	f	sys	\N	\N	\N	\N	\N	\N
 16813	1138	1409954062698418176	B	\N	0	4.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-27 16:32:06	f	sys	\N	\N	\N	\N	\N	\N
 16814	1138	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/56/fc56aa683a854973bc02b4f209b07bc7.jpeg" alt="" width="393" height="68" /></p>	\N	0	8.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-31 16:03:37	f	\N	\N	\N	\N	A、B、C、D 填写正确。E 处填写了共享文件，虽未直接写 report，但根据路径可推断出正确文件名，且书写清晰，酌情给分。	1	\N
+18259	1257	1426533340340686848		\N	1	\N	0	2026-12-02 23:15:25	2026-12-02 23:14:35.011	T10016	2026-12-02 23:14:35.012	T10016	2026-12-02 23:14:35.011	f		\N	\N	\N	\N	\N	\N
+18260	1257	1444811905310003200	<p>A卷自动保存验证内容</p>		1	\N	0	\N	2026-12-02 23:15:25.433	T10016	2026-12-02 23:15:25.433	T10016	2026-12-02 23:15:25.433	f		\N		\N	\N	\N	\N
 16815	1138	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/186/ecc9affa09bb9f616819295ad6ae37f3.jpeg" alt="" width="393" height="68" /></p>	\N	0	6.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-31 16:02:31	f	\N	\N	\N	\N	盘块数计算逻辑正确（3200/16=200），平均访问次数结果正确（100次）。扣分原因：1. 未计算目录文件总大小（跳步）；2. 平均访问次数公式略简（未写+1）；3. 有无关计算干扰。	1	\N
 16816	1138	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/87/e7b4d4a9a5098deb39db423a1d438898.jpeg" alt="" width="393" height="68" /></p>	\N	0	10.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-31 16:03:50	f	\N	\N	\N	\N	计算过程清晰，总盘块数计算正确（50M）。表项长度选择结论正确（32位），逻辑简略但合理。FAT空间计算过程正确，结果200MB准确。虽有小笔误（Byte/bit），但不影响结果，酌情满分。	1	\N
 16817	1138	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/202/fa8fe5288efe3afe2e00da2409ac261a.jpeg" alt="" /></p>	\N	0	10.00	1	\N	\N	B20240302417	2026-05-27 16:32:06	B20240302417	2026-05-31 16:03:56	f	\N	\N	\N	\N	作答清晰。第一问列出计算式500/32并得出正确结果16；第二问给出了索引从1开始时的准确公式32*(i-1)+(j-1)并明确标注了i,j的起始值，符合评分标准中关于索引从1开始视为正确的规定。满分。	1	\N
@@ -76886,6 +76994,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16853	1142	1409954035099897856	<p>&nbsp;1024B/64B=16项/盘块</p>\n<p>3200/16=200个盘块</p>\n<p>200+1/2=100.5</p>\n<p>大约101次</p>	\N	0	10.00	1	\N	2026-05-27 16:46:53	B20240302415	2026-05-27 16:34:22	B20240302415	2026-05-31 16:50:56	f		\N	\N	\N	求解思路正确，盘块数计算准确。平均访问次数计算过程简练且结果正确，符合题目要求，予以满分。	1	\N
 16875	1124	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/222/e5564bafbcf3880b82ddf93f90a3fef4.webp" alt="" /></p>	\N	0	4.00	1	\N	\N	B20240302406	2026-05-27 16:34:51	B20240302406	2026-05-31 16:16:02	f	\N	\N		\N	计算部分：总盘块数512000计算正确；表项大小选用4字节（对应32位对齐），计算结果为2000KB，虽与标准答案的2.5字节（1250KB）不同，但逻辑自洽且符合工程实际，酌情给满分。绘图部分：链接顺序11->12->14->16->结束逻辑正确，标明了结束标志；但仅用文字描述，未画出FAT表结构（Index-Value映射）及FCB指向，酌情扣1分。	1	\N
 16854	1142	1409954056604094464	<p>&nbsp;1. 硬盘容量换算&nbsp; 200 GB = 200 &times; 1024 MB = 200 &times; 1024 &times; 1024 KB</p>\n<p>&nbsp;2. 计算总盘块数 盘块大小为 4 KB： 总盘块数 = (200 &times; 1024 &times; 1024 KB) &divide; 4 KB = 52,428,800 个盘块</p>\n<p>&nbsp;3. 表项长度选择 - 16位FAT：最多表示 `2^16 = 65,536` 个盘块，不够用 - 32位FAT：最多表示 `2^32` 个盘块，足够用 应选用：32 位</p>\n<p>4. 计算FAT表占用空间 32位 = 4 字节/表项：&nbsp; FAT总大小 = 52,428,800 &times; 4 字节 = 209,715,200 字节 换算为MB：209,715,200 &divide; (1024&times;1024) = 200 MB</p>\n<p>最终答案： - 表项长度：32 位 - 占用空间：209,715,200 字节（约 200 MB）</p>	\N	0	10.00	1	\N	2026-05-27 16:46:53	B20240302415	2026-05-27 16:34:22	B20240302415	2026-05-31 16:51:09	f		\N	\N	\N	计算步骤清晰，逻辑严密。采用1024进制换算虽与参考答案的1000进制略有不同，但符合评分标准中的数量级容差规定且前后自洽，表项选择与空间计算均准确无误，表现优秀。	1	\N
+18261	1257	1444811905230311424		javascript	1	\N	0	\N	2026-12-02 23:15:25.445	T10016	2026-12-02 23:15:25.445	T10016	2026-12-02 23:15:25.445	f		\N		\N	\N	\N	\N
 16855	1142	1409954056746700800	<p>每个字长为 32 位，可表示 32 个盘块</p>\n<p>总盘块数：500 个</p>\n<p>计算：500 &divide; 32 = 15.625</p>\n<p>向上取整，得到16个字</p>\n<p>若题目中 i、j 从 0开始计数（常规计算机编号方式）：</p>\n<p>盘块号 = i &times; 32 + j</p>\n<p>若题目中 i、j 从 1开始计数</p>\n<p>盘块号 = (i - 1) &times; 32 + (j - 1)</p>\n<p>1. 位示图需要16个字</p>\n<p>2. 第 i 字第 j 位对应的盘块号为 <code>i &times; 32 + j</code>（i、j 从 0 开始）</p>\n<div>&nbsp;</div>	\N	0	10.00	1	\N	2026-05-27 16:46:53	B20240302415	2026-05-27 16:34:22	B20240302415	2026-05-31 16:51:21	f		\N	\N	\N	计算过程完整准确已明确向上取整结果公式正确并补充说明索引从0开始的常规情况符合题目要求给予满分	1	\N
 16856	1142	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/193/96c2e93acdddb301f801a2b882685e55.jpeg" alt="" width="393" height="580" /></p>	\N	0	4.00	1	\N	2026-05-27 16:46:53	B20240302415	2026-05-27 16:34:22	B20240302415	2026-05-31 16:53:16	f		\N		\N	FAT大小计算：总盘块数正确。表项位数未按标准扩展至20位（2.5字节），使用4字节导致结果2000KB与标准1250KB不符。链接图：顺序及表项对应关系正确，未画出FCB指向起始块11，但逻辑清晰。	1	\N
 17036	1146	1409954028967825408	B	\N	0	4.00	1	\N	2026-05-27 17:07:47	B20240101616	2026-05-27 17:07:47	B20240101616	2026-05-27 17:07:47	f	sys	\N	\N	\N	\N	\N	\N
@@ -76944,6 +77053,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16911	1129	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/70/8c8e24a03ef7f1343ea02b63caf5db0f.webp" alt="" width="540" height="191" /></p>	\N	0	10.00	1	\N	2026-05-27 16:40:15	B20240901305	2026-05-27 16:37:29	B20240901305	2026-05-31 14:39:35	f		\N	\N	\N	学生作答完整且正确。准确计算了总盘块数（52428800），正确比较了 16位与32位表项的寻址范围，选择了32位表项。正确计算了 FAT 表占用的总空间（200MB）。计算过程逻辑清晰，结果无误。	1	\N
 16912	1129	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/203/ab06219114deb0e830f05d5a31c37b40.webp" alt="" width="540" height="128" /></p>	\N	0	10.00	1	\N	2026-05-27 16:40:15	B20240901305	2026-05-27 16:37:29	B20240901305	2026-05-31 14:39:38	f		\N	\N	\N	作答清晰，计算过程完整，向上取整处理正确。对于盘块号公式，考虑到了索引从0和从1开始两种情况，逻辑严密，完全正确。	1	\N
 16913	1129	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/116/8cef8609ce97ea8c1b4dcb550c97c2fe.webp" alt="" width="540" height="131" /></p>	\N	0	3.00	1	\N	2026-05-27 16:40:15	B20240901305	2026-05-27 16:37:29	B20240901305	2026-05-31 14:41:26	f		\N		\N	盘块数计算正确。FAT表项大小直接取4B虽非理论最小值（2.5B）但工程合理，计算过程自洽。未按题目要求绘制FAT链接图及表项对应关系，仅用文字描述顺序，扣绘图分。	1	\N
+18262	1258	1426533340340686848		\N	1	\N	0	2026-12-02 23:35:54.549	2026-12-02 23:35:54.549	T10016	2026-12-02 23:35:54.549	T10016	2026-12-02 23:35:54.549	f		\N	\N	\N	\N	\N	\N
 16116	1086	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/179/667851ee63d6fcf589e99eb18ba099ea.webp" alt="" width="84" height="210" /></p>	\N	1	8.00	1	\N	\N	B20240302404	2026-05-25 16:28:52	Z20200814	2026-06-21 00:09:36.37	f	Z20200814	\N			第一问公式正确，计算过程完整，但代入数值（16）与参考答案（8）不符，且未写单位；第二问平均寻道距离公式使用错误（应为总磁道数/3），导致结果错误。	1	\N
 16915	1129	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/207/c9d849aa000e0867149c6ffeb92386af.webp" alt="" width="540" height="138" /></p>	\N	0	4.00	1	\N	2026-05-27 16:40:15	B20240901305	2026-05-27 16:37:29	B20240901305	2026-05-31 14:40:02	f		\N		\N	计算逻辑块号（9）和块内偏移量（783）正确，索引方式判定（直接索引）正确，并正确指出了物理块号对应 i.addr(9)。但未写出具体物理盘块号数值（6），且最终物理地址未给出完整数值组合，酌情扣1分。	1	\N
 16916	1129	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/100/91dead5ca48f1d47e702b2e7f5c8f1bd.webp" alt="" width="540" height="119" /></p>	\N	0	4.00	1	\N	2026-05-27 16:40:15	B20240901305	2026-05-27 16:37:29	B20240901305	2026-05-31 14:40:39	f		\N		\N	计算逻辑块号（17）和块内偏移量（592）完全正确；能正确判断使用一级间接索引并定位到第7项，解题过程逻辑清晰。但未能根据图示查出具体的物理盘块号（633），导致最终物理地址未完整得出，依据评分标准中过程正确但结论有误扣1分的原则，给予4分。	1	\N
@@ -77036,6 +77146,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17136	1149	1409954060529963008	B	\N	1	0.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-28 14:22:50	f	sys	\N	\N	\N	\N	\N	\N
 17138	1149	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/89/1c1606fbc64bead048a7d4e143290568.webp" alt="" width="551" height="735" /></p>	\N	0	10.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-31 15:56:41	f		\N	\N	\N	学生作答核心关键词准确，路径解析逻辑正确。A为根目录，B为usr，C为Lee，D为test，E为report。虽然作答中添加了中文注释（如“目录”、“共享文件”），但符合题意，知识点掌握扎实，给予满分。	1	\N
 17139	1149	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/115/110e4ce899ba951485af2b1fd9430a01.webp" alt="" /></p>	\N	0	8.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-31 15:56:32	f		\N	\N	\N	解题思路清晰，先计算每个盘块可容纳的目录项数，再求总盘块数，方法正确。平均访问次数公式应为 (N+1)/2，但N较大时近似计算结果正确，酌情给分。	1	\N
+18263	1258	1444811905310003200	\N		1	\N	0	\N	2026-12-02 23:36:08.159	T10016	2026-12-02 23:36:08.159	T10016	2026-12-02 23:36:08.159	f		\N		\N	\N	\N	\N
+18264	1258	1444811905230311424	\N	javascript	1	\N	0	\N	2026-12-02 23:36:08.171	T10016	2026-12-02 23:36:08.171	T10016	2026-12-02 23:36:08.171	f		\N		\N	\N	\N	\N
+18265	1258	1769078400000000001		\N	1	\N	0	\N	2026-12-02 23:36:08.179	T10016	2026-12-02 23:36:08.179	T10016	2026-12-02 23:36:08.179	f		\N	\N	\N	\N	\N	\N
 17140	1149	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/158/02ef5bb473e6adfd6e8ffa755759deec.webp" alt="" width="551" height="735" /></p>	\N	0	10.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-31 15:56:59	f		\N	\N	\N	计算过程清晰准确。虽然未明确写出文字结论“选用32位”，但后续空间计算过程（除以8、结果为200MB）隐含了按32位表项进行计算，逻辑自洽且结果正确，故酌情给满分。	1	\N
 17141	1149	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/210/2d08cd089613d2021a1749833296a992.webp" alt="" width="551" height="735" /></p>	\N	0	10.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-31 15:57:04	f		\N	\N	\N	学生作答清晰且正确。第一问列出了算式500/32，计算结果15.625并正确向上取整得出16个字。第二问给出了正确公式i*32+j，并明确标注i、j从0开始，逻辑严密，符合评分标准。	1	\N
 17142	1149	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/31/8c09bdf177f0ec76cec7fde38deabc4b.webp" alt="" width="551" height="414" /></p>	\N	0	5.00	1	\N	2026-05-28 14:22:50	B20240302330	2026-05-28 13:54:06	B20240302330	2026-05-31 15:58:20	f		\N		\N	盘块总数计算准确，FAT表项按3字节（整数对齐）取值逻辑合理，计算结果正确。文件链接顺序正确，FAT表项映射关系清晰，末尾正确标识文件结束标志。	1	\N
@@ -77066,6 +77179,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17588	1148	1409954064044789760	B	\N	0	4.00	1	\N	\N	B20240302311	2026-05-28 14:30:53	B20240302311	2026-05-28 14:30:53	f	sys	\N	\N	\N	\N	\N	\N
 17169	1150	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/134/6a1af7e19676ec6b460a25119562ebc5.webp" alt="" width="567" height="526" /></p>	\N	0	10.00	1	\N	2026-05-28 14:09:10	B20240302312	2026-05-28 13:58:10	B20240302312	2026-05-31 15:15:31	f		\N	\N	\N	作答正确。学生正确计算出盘块数约为50M（$5 \\times 10^7$），并据此判断16位（最大64K）不足以表示，选择了32位。空间计算逻辑清晰，得出占用200MB。虽然中间有关于$2^{26}$的推导（可能是将200GB近似或笔误），但最终使用的数值$5 \\times 10^7$是正确的，且计算过程和结论均符合标准。	1	\N
 17170	1150	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/245/94eb8e7f46902497ae9a24d4d2dfb631.webp" alt="" width="567" height="454" /></p>	\N	0	10.00	1	\N	2026-05-28 14:09:10	B20240302312	2026-05-28 13:58:10	B20240302312	2026-05-31 15:15:36	f		\N	\N	\N	第一问计算式500/32正确，方括号表示向上取整，结果16正确；第二问公式i*32+j正确。满分。	1	\N
+18266	1259	1426533340340686848	\N	\N	1	\N	0	2026-12-02 23:37:38.597	\N	T10016	2026-12-02 23:37:38.597	T10016	2026-12-02 23:37:38.597	f		\N	\N	\N	\N	\N	\N
 17171	1150	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/69/f7a9b303bf214fa3949b899d822f91d3.webp" alt="" width="567" height="384" /></p>	\N	0	2.00	1	\N	2026-05-28 14:09:10	B20240302312	2026-05-28 13:58:10	B20240302312	2026-05-31 15:17:14	f		\N		\N	盘块数计算正确。FAT表项大小未按要求推导（应为20位/2.5字节），直接使用了4字节导致结果偏大。逻辑链接关系描述正确，但缺失FAT表的绘图展示。	1	\N
 17173	1150	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/136/ce0e26b1eda9346ecb2a27735ed669be.webp" alt="" width="567" height="120" /></p>	\N	0	5.00	1	\N	2026-05-28 14:09:10	B20240302312	2026-05-28 13:58:10	B20240302312	2026-05-31 15:15:40	f		\N		\N	计算过程清晰，逻辑盘块号和块内偏移量计算均正确；正确查找到物理盘块号并给出了最终物理地址。	1	\N
 17174	1150	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/81/96f16bc7c04e65a6484cabdcaef23f17.webp" alt="" width="567" height="141" /></p>	\N	0	5.00	1	\N	2026-05-28 14:09:10	B20240302312	2026-05-28 13:58:10	B20240302312	2026-05-31 15:15:55	f		\N		\N	计算过程完整，逻辑块号、块内偏移量计算正确。虽然未显式写出中间索引块号428，但索引项偏移量计算正确且最终物理盘块号结果正确，符合题意，给满分。	1	\N
@@ -77104,6 +77218,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17202	1159	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/101/3e74eba673a7c743c6ea59e1857a1a84.webp" alt="" width="569" height="759" /></p>	\N	0	5.00	1	\N	2026-05-28 14:18:02	B20240302320	2026-05-28 13:59:59	Z20200814	2026-07-06 16:59:04.591	f	Z20200814	\N				2	\N
 17195	1159	1409954035431247872		\N	1	0.00	1	\N	2026-05-28 14:18:02	B20240302320	2026-05-28 13:59:59	B20240302320	2026-05-31 15:20:30	f		\N	\N	\N	未作答	\N	\N
 17196	1159	1409954035099897856		\N	1	0.00	1	\N	2026-05-28 14:18:02	B20240302320	2026-05-28 13:59:59	B20240302320	2026-05-31 15:20:30	f		\N	\N	\N	未作答	\N	\N
+18267	1260	1426533340340686848	\N	\N	1	\N	0	2026-12-03 08:12:01.014	\N	T10016	2026-12-03 08:12:01.015	T10016	2026-12-03 08:12:01.014	f		\N	\N	\N	\N	\N	\N
 17197	1159	1409954056604094464		\N	1	0.00	1	\N	2026-05-28 14:18:02	B20240302320	2026-05-28 13:59:59	B20240302320	2026-05-31 15:20:30	f		\N	\N	\N	未作答	\N	\N
 17198	1159	1409954056746700800		\N	1	0.00	1	\N	2026-05-28 14:18:02	B20240302320	2026-05-28 13:59:59	B20240302320	2026-05-31 15:20:30	f		\N	\N	\N	未作答	\N	\N
 17458	1168	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/228/c03bd8f3bf9ae43cd0621ac6de150de0.webp" alt="" width="569" height="234" /></p>	\N	1	8.00	1	\N	2026-05-28 14:20:50	B20240302325	2026-05-28 14:20:50	Z20200814	2026-07-06 19:39:06.381	f	Z20200814	\N			\N	\N	\N
@@ -77132,6 +77247,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17240	1160	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/249/d21fc93938e2e71e567c2c347f7a91a0.webp" alt="" width="547" height="170" /></p>	\N	0	10.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:04	B20240302308	2026-05-31 15:25:39	f		\N	\N	\N	答题非常规范。第一，准确计算了总盘块数为52428800（即50M）；第二，通过对比2的16次方正确判断出需要32位表项；第三，正确计算出FAT表占用空间为200MB，单位标注正确。虽然第一行公式书写略显冗余，但后续计算逻辑清晰且正确，给予满分。	1	\N
 17241	1160	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/48/237bb01a2007711266460a1ac3826bb5.webp" alt="" width="547" height="120" /></p>	\N	0	9.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:05	B20240302308	2026-05-31 15:25:56	f		\N	\N	\N	第一问计算结果正确，但过程略简，未明确写出向上取整的过程说明；第二问公式正确，无推导过程但按标准给满分。	1	\N
 17242	1160	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/182/614a5d6c4398a0f32c4962220cad8781.webp" alt="" width="547" height="305" /></p>	\N	0	2.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:05	B20240302308	2026-05-31 15:27:26	f		\N		\N	计算部分总盘块数算错（51200而非512000），导致最终结果错误；绘图部分链接逻辑正确，FAT表项对应关系基本正确（FAT[16]笔误），未画出FCB指向。	1	\N
+18268	1260	1444811905310003200	\N	\N	1	\N	0	2026-12-03 08:12:01.346	\N	admin	2026-12-03 08:12:01.346	admin	2026-12-03 08:12:01.346	f	\N	\N	\N	\N	\N	\N	\N
 17244	1160	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/66/3bb7d6cc23c010630c5cf6e314ea134a.webp" alt="" width="547" height="410" /></p>	\N	0	3.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:05	B20240302308	2026-05-31 15:26:23	f		\N		\N	计算逻辑盘块号和块内偏移量正确；过程体现了直接索引方式；但查表获取的物理盘块号错误（标准答案应为6，学生查得367），导致最终物理地址结论错误。	1	\N
 17245	1160	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/55/cbd1cce39d92274b5a5da729b9ad9342.webp" alt="" width="547" height="410" /></p>	\N	0	5.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:05	B20240302308	2026-05-31 15:26:33	f		\N		\N	计算过程清晰，逻辑盘块号17、块内偏移量592计算正确。正确利用一级间接索引表找到索引块428，并通过偏移量7定位到物理盘块633。最终给出的物理地址（物理盘块号633，块内偏移592）完全正确。虽然将结果称为'直块'属于术语笔误，但不影响核心得分点，给予满分。	1	\N
 17246	1160	1443922147604041728	<p><img src="http://24.233.1.135:9000/at-exam/student_work/185/0f0dfb662d19f289e30940f04977ee77.webp" alt="" width="547" height="410" /></p>	\N	0	5.00	1	\N	2026-05-28 14:03:44	B20240302308	2026-05-28 14:03:05	B20240302308	2026-05-31 15:26:45	f		\N		\N	计算逻辑清晰，索引查找过程（i.addr(11)->9123->331->335）及偏移量计算均正确。虽然中间有一处减法笔误（410-256），但后续查表步骤（0:331, 144:335）完全正确，符合二级索引查找逻辑。	1	\N
@@ -77185,6 +77301,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17301	1164	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/231/bfef3dec35d1613a75d8fb08fbb47299.webp" alt="" width="419" height="1024" /></p>	\N	0	10.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:28:09	f		\N	\N	\N	计算过程完整且逻辑清晰。正确计算了总盘块数（52428800），并正确判断出该数量超过了16位（2^16）的表示范围，从而得出选用32位的正确结论。FAT占用空间计算式正确（总块数×4），计算结果200MB准确，单位标注规范。	1	\N
 17302	1164	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/221/5c331de1fb041c4ae1518b8591f95553.webp" alt="" width="467" height="193" /></p>	\N	0	10.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:28:13	f		\N	\N	\N	计算过程清晰，结果正确。第一问向上取整处理得当。第二问不仅给出了正确的盘块号计算公式，还补充了i、j的取值范围及实际盘块号的限制条件（<=499），思考非常严谨，满分。	1	\N
 17303	1164	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/2/72ddf65a31949d5628a475db79a5b268.webp" alt="" width="467" height="332" /></p>	\N	0	5.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:30:22	f		\N		\N	计算部分：总盘块数500K、表项位数扩展至20位（2.5字节）及总空间1250KB计算均正确。绘图部分：FCB指向起始块11，盘块链接顺序11->12->16->14正确，最后盘块14指向EOF，FAT表项指针指向关系表达清晰，符合题意。	1	\N
+18269	1260	1444811905230311424	\N	\N	1	\N	0	2026-12-03 08:12:01.346	\N	admin	2026-12-03 08:12:01.346	admin	2026-12-03 08:12:01.346	f	\N	\N	\N	\N	\N	\N	\N
 17305	1164	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/134/675f322897dcb3495319f90475433614.webp" alt="" width="467" height="185" /></p>	\N	0	3.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:28:53	f		\N		\N	计算盘块号（9）和块内偏移量（783）正确，得2分；明确指出处于直接地址范围，得1分；但查表得到的物理盘块号错误（标准答案应为6，学生写为426），导致最终结论错误。	1	\N
 17306	1164	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/173/382fbdd21c17099a98807f2feb66f739.jpg" alt="" width="467" height="623" /></p>	\N	0	3.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:29:30	f		\N		\N	计算逻辑基本正确，偏移量（592）和一级间接索引位置（7）计算无误。但查表时索引块号（342）及物理盘块号（144）读取错误（正确应为428和633），导致最终物理地址错误。	1	\N
 17307	1164	1443922147604041728	<p><img src="http://24.233.1.135:9000/at-exam/student_work/11/3afd794f110f190b4cde62fdcb90a129.webp" alt="" width="467" height="623" /></p>	\N	0	2.00	1	\N	2026-05-28 14:08:36	B20240302304	2026-05-28 14:08:24	B20240302304	2026-05-31 16:29:55	f		\N		\N	学生正确判定为二级间接索引，正确计算出块内偏移量为160，且正确计算了二级索引项位置为144。但查表过程出现错误（一级索引块号及最终盘块号均查错），导致最终物理地址的盘块号错误。根据结果偏差原则，酌情给分。	1	\N
@@ -77271,6 +77388,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17417	1178	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/67/f7b7f9c79d17932386aecd568705ba58.webp" alt="" width="539" height="718" /></p>	\N	0	9.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:41:46	f		\N	\N	\N	盘块数计算过程及结果正确（6分）。平均访问次数结果为100，符合题目要求的四舍五入规则，得3分。扣1分原因在于平均访问次数公式书写不规范，标准公式应为(N+1)/2，学生使用了N/2。	1	\N
 17418	1178	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/202/c600704ad0bc5bc1b73861a713563d68.webp" alt="" width="539" height="718" /></p>	\N	0	10.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:42:26	f		\N	\N	\N	计算过程完整且正确，逻辑清晰。总块数、位长选择及FAT空间计算均无误。虽然评分标准提及单位为MB，但题目问的是“多少字节”，学生使用单位B完全符合题意且数值精确，故给予满分。	1	\N
 17419	1178	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/7/57bc37272bfcf14a447f019f9a8c8ca4.webp" alt="" width="539" height="718" /></p>	\N	0	9.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:42:37	f		\N	\N	\N	第一问计算式 500/32=16 在数学上虽不严谨（应为15.625），但结果正确且体现了向上取整的逻辑，扣1分；第二问公式及索引说明均正确，得满分。	1	\N
+18270	1260	1769078400000000001	\N	\N	1	\N	0	2026-12-03 08:12:01.346	\N	admin	2026-12-03 08:12:01.346	admin	2026-12-03 08:12:01.346	f	\N	\N	\N	\N	\N	\N	\N
+18221	1248	1409953817323245568	\N	\N	1	\N	0	\N	2026-11-30 11:05:48.172	T10016	2026-11-30 11:05:48.172	T10016	2026-11-30 11:05:48.172	f		\N	\N	\N	\N	\N	\N
 17420	1178	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/71/e822894d32369170e75c8ef177135fa7.webp" alt="" width="539" height="718" /></p>	\N	0	1.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:44:39	f		\N		\N	计算部分错误：总盘块数计算有误（500x1024应为512000），未采用标准答案的2.5字节表项，且最终数值计算错误。绘图部分：链接顺序及FAT表项逻辑正确，但未按要求绘制图形，且缺少FCB指向起始块的说明。	1	\N
 17422	1178	1443922147532738560	<p><img src="http://24.233.1.135:9000/at-exam/student_work/76/1bcfc783af1b74fdcbc94a42c68880bc.webp" alt="" width="539" height="718" /></p>	\N	0	5.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:42:52	f		\N		\N	计算过程清晰，逻辑盘块号、偏移量及物理块号均正确，最终物理地址计算无误。	1	\N
 17423	1178	1443922147562098688	<p><img src="http://24.233.1.135:9000/at-exam/student_work/157/4f6359d223d82bb5d64c59b8c7886309.webp" alt="" width="539" height="718" /></p>	\N	0	3.00	1	\N	2026-05-28 14:47:11	B20240302328	2026-05-28 14:13:43	B20240302328	2026-05-31 16:43:48	f		\N		\N	逻辑块号及块内偏移量计算正确。判断出一级间接索引，但未写出查得的一级间接索引块号（428），且查表得到的物理盘块号错误（应为633），导致最终物理地址计算错误。	1	\N
@@ -77305,6 +77424,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17472	1162	1409954064044789760	B	\N	0	4.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-28 15:02:13	f	sys	\N	\N	\N	\N	\N	\N
 17473	1162	1409954060529963008	B	\N	1	0.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-28 15:02:13	f	sys	\N	\N	\N	\N	\N	\N
 17474	1162	1409954062698418176	B	\N	0	4.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-28 15:02:13	f	sys	\N	\N	\N	\N	\N	\N
+18235	1251	1576925106947624960	int i=0;	\N	1	\N	0	\N	2026-11-30 11:52:30.891	T10016	2026-11-30 11:52:30.891	T10016	2026-11-30 11:52:30.891	f		\N		\N	\N	\N	\N
 17475	1162	1409954035431247872	<p>A：根目录</p>\n<p>B：一级目录</p>\n<p>C：用户</p>\n<p>D：Wang的子目录test</p>\n<p>E：共享文件report</p>	\N	0	8.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-31 15:11:40	f		\N	\N	\N	A、D、E填写正确得6分；B、C未准确填写具体目录名usr和Lee，但体现了目录层级与用户概念，酌情各给1分。总体掌握树形目录结构逻辑，建议后续注意准确提取路径中的实际名称。	1	\N
 17476	1162	1409954035099897856	<p>每个盘块能放目录项数：1024B/64B=16个</p>\n<p>目录总盘块数：3200/16=200</p>\n<p>平均访问次数：200/2=100次</p>	\N	0	10.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-31 15:11:26	f		\N	\N	\N	计算路径合理且结果准确。虽公式表述略有简化，但符合实际计算逻辑，无单位缺失，酌情给满分。	1	\N
 17477	1162	1409954056604094464	<p>总盘块数 200GB/4KB=52428800块</p>\n<p>2^16=65536&lt;52428800，2^32可满足，故选用32位表项</p>\n<p>FAT占用空间：52428800*4B=209715200B</p>	\N	0	9.00	1	\N	2026-05-28 15:02:13	B20240302332	2026-05-28 14:23:02	B20240302332	2026-05-31 15:11:56	f		\N	\N	\N	盘块数计算与位数选择逻辑正确，结论选用32位表项正确。FAT占用空间计算公式与数值计算无误，但结果未转换为题目要求的MB单位，扣1分。整体分析清晰，计算准确。	1	\N
@@ -77391,6 +77511,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17571	1172	1409954062698418176	B	\N	0	4.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-28 14:31:34	f	sys	\N	\N	\N	\N	\N	\N
 17572	1172	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/78/fb358d17024c4e4b9069d3316931e1cf.webp" alt="" width="567" height="319" /></p>	\N	0	9.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-31 17:42:16	f		\N	\N	\N	A, C, D, E 填写正确。B 处将标准目录名 usr 误写为 user，属于拼写误差，酌情扣 1 分。解题逻辑清晰。	1	\N
 17573	1172	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/252/c27d1e807d74795624cce7224447a605.webp" alt="" width="567" height="1008" /></p>	\N	0	9.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-31 17:41:50	f		\N	\N	\N	解题过程完整，逻辑正确。第一步计算正确；第二步直接得出盘块数，按标准扣1分；公式及平均访问次数计算正确。	1	\N
+18298	1273	7533504571423862649		\N	1	\N	0	2026-12-15 20:51:14	2026-12-15 20:37:14.846	T10016	2026-12-15 20:37:14.858	T10016	2026-12-15 20:37:14.846	f		\N	\N	\N	\N	\N	\N
 17574	1172	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/141/bf62efd345e0ff26fc39cd46d484ff32.webp" alt="" width="567" height="319" /></p>	\N	0	9.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-31 17:42:30	f		\N	\N	\N	第一部分：盘块数计算正确得2分。表项长度分析中不等式数值有误（应为64K与4G之间），但结论选择32位正确，按分析模糊给1分，结论给1分。第二部分：转换4B正确，计算公式及结果200MB正确，单位正确，得5分。总分9分。	1	\N
 17575	1172	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/85/701a7e55b2f429569486a446c13b8c0c.webp" alt="" width="567" height="1008" /></p>	\N	0	8.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-31 17:42:38	f		\N	\N	\N	第一问计算式正确但结果错误，未向上取整。500个盘块除以32位，需要16个字（500/32=15.625），学生计算为15个字，导致无法覆盖剩余盘块，故结果处理得0分，仅给计算过程分3分。第二问公式32*i+j正确，无推导但公式正确可得满分5分。	1	\N
 17576	1172	1443928616424574976	<p><img src="http://24.233.1.135:9000/at-exam/student_work/149/b123b7027853f84751a1afe18b015788.webp" alt="" width="567" height="1008" /></p>	\N	0	4.00	1	\N	2026-05-28 14:31:34	B20240302322	2026-05-28 14:28:27	B20240302322	2026-05-31 17:43:43	f		\N		\N	计算部分：盘块数、表项位数及总空间计算均正确，得3分。作图部分：盘块链接顺序（11->12->16->14）及FAT表项对应关系（11->12, 12->16, 16->14）正确。但未明确标注FCB指向起始块11（扣0.5分），且FAT表最后一项EOF标志书写不规范（误写为1，应为-1或0）（扣0.5分）。共计扣1分。	1	\N
@@ -77521,6 +77642,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17722	1176	1409954060529963008	D	\N	0	4.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-28 14:47:25	f	sys	\N	\N	\N	\N	\N	\N
 17723	1176	1409954062698418176	C	\N	1	0.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-28 14:47:25	f	sys	\N	\N	\N	\N	\N	\N
 17724	1176	1409954035431247872	<p><img src="http://24.233.1.135:9000/at-exam/student_work/190/b7c63bad0d515b7563e02a4943a66e90.webp" alt="" width="548" height="730" /></p>	\N	0	10.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-31 16:54:11	f	\N	\N	\N	\N	学生正确识别了文件系统的目录结构。A填写为根目录/，B为usr，C为Lee，D为test，E为report，所有答案均正确，符合题目要求的共享文件路径结构，得满分。	1	\N
+18272	1261	1444811905310003200	<p>T1窗口内保存验证：程序输出为 Hello, Dake! 换行两次。</p>		1	\N	0	\N	2026-12-07 12:59:22.611	T10016	2026-12-07 12:57:18.375	T10016	2026-12-07 12:59:22.611	f		\N		\N	\N	\N	\N
+18273	1261	1444811905230311424	\N	javascript	1	\N	0	\N	2026-12-07 12:59:22.611	T10016	2026-12-07 12:57:18.383	T10016	2026-12-07 12:59:22.612	f		\N		\N	\N	\N	\N
 17725	1176	1409954035099897856	<p><img src="http://24.233.1.135:9000/at-exam/student_work/93/31bfc54edaf29864889c91f96857f22e.webp" alt="" width="548" height="155" /></p>	\N	0	9.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-31 16:54:03	f	\N	\N	\N	\N	计算思路正确，采用先计算每盘块容纳目录项数（1024B/64B=16个）再求总盘块数的方法，逻辑通顺且结果准确。虽未直接计算目录文件总大小（200KB），但本质一致，酌情扣1分。	1	\N
 17726	1176	1409954056604094464	<p><img src="http://24.233.1.135:9000/at-exam/student_work/9/ae75f360ce7e21c4bebf843658eb99f6.webp" alt="" width="548" height="148" /></p>	\N	0	10.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-31 16:54:23	f	\N	\N	\N	\N	计算过程完整且正确。盘块数计算结果准确，能够正确比较盘块数与16位限制的关系并做出正确选择。FAT表总空间计算逻辑清晰，结果数值及单位均正确。	1	\N
 17727	1176	1409954056746700800	<p><img src="http://24.233.1.135:9000/at-exam/student_work/122/1d22118a2581ced36d67b75415b552ea.webp" alt="" width="548" height="730" /></p>	\N	0	10.00	1	\N	\N	B20240302309	2026-05-28 14:47:25	B20240302309	2026-05-31 16:54:27	f	\N	\N	\N	\N	第一问计算式500/32正确，结果16字正确（隐含向上取整）；第二问公式32*i+j正确。答案完整准确，满分。	1	\N
@@ -78180,6 +78303,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16314	1095	1409954055274500096	C	\N	0	4.00	1	\N	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	f	sys	\N	\N	\N	\N	\N	\N
 16315	1095	1409954056461488128	C	\N	0	4.00	1	\N	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	f	sys	\N	\N	\N	\N	\N	\N
 16316	1095	1409954057380040704	B	\N	1	0.00	1	\N	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	B20240302402	2026-05-25 17:11:11	f	sys	\N	\N	\N	\N	\N	\N
+18302	1274	7533499844845896260		\N	1	\N	0	2026-12-16 01:28:21	2026-12-15 23:42:59.869	T10016	2026-12-15 23:42:59.869	T10016	2026-12-15 23:42:59.869	f		\N	\N	\N	\N	\N	\N
 15827	1082	1409954001058926592	<p>一. 引入 SPOOLing 系统的原因<br />1.独占设备同一时刻仅能被一个进程使用，设备利用率低；<br />2.CPU 运算速度远快于 I/O 设备，易造成 CPU 资源闲置浪费；<br />3.无法满足多道程序下进程并发访问外设的需求。</p>\n<p><br />二. SPOOLing 系统带来的好处<br />1.把物理独占设备转化为逻辑共享设备，提升设备利用率；<br />2.实现 CPU 与 I/O 设备并行工作，提高系统整体运行效率；<br />3.缩短进程 I/O 等待时间，增强系统并发处理能力；<br />4.缓解 CPU 和外部设备之间的速度差异问题。</p>	\N	1	5.00	1	\N	2026-05-25 15:55:54	B20240302405	2026-05-25 15:55:54	Z20200814	2026-07-06 21:55:55.301	f	Z20200814	\N	\N	\N	\N	\N	\N
 15828	1082	1409954002141057024	<p>一. 什么是通道？<br />通道是一种独立于 CPU 的 I/O 控制处理机，专门负责控制 I/O 设备与内存之间的数据传输。它可独立执行通道程序，完成 I/O 操作，减轻 CPU 的 I/O 管理负担，实现 CPU 与 I/O 设备的并行工作。</p>\n<p><br />二. 通道采用交叉连接方式的原因<br />提高设备利用率：设备控制器可被多个通道访问，通道也可控制多个设备控制器，避免单一通道繁忙时设备闲置。<br />提升系统可靠性：提供冗余通道路径，某一通道 / 控制器故障时，可通过其他路径继续工作，避免单点故障导致 I/O 系统瘫痪。<br />增强负载均衡能力：可动态分配通道资源，平衡各通道的工作负载，提升系统整体 I/O 处理效率。</p>	\N	1	5.00	1	\N	2026-05-25 15:55:54	B20240302405	2026-05-25 15:55:54	Z20200814	2026-07-06 21:55:55.345	f	Z20200814	\N	\N	\N	\N	\N	\N
 15829	1082	1409954003462262784	<p>设 T 为磁盘将数据读入缓冲区的时间，C 为 CPU 处理数据的时间，M 为缓冲区数据传送到用户区的时间。</p>\n<p>单缓冲区模式下，磁盘读入数据与 CPU 处理前一块数据可并行执行，这段并行过程耗时取二者较大值 max (C,T)；<br />待数据全部存入缓冲区后，再串行完成缓冲区到用户区的数据传送，耗时 M。因此单块数据整体处理总时间为 max (C,T)+M。</p>	\N	1	5.00	1	\N	2026-05-25 15:55:54	B20240302405	2026-05-25 15:55:54	Z20200814	2026-07-06 21:55:55.375	f	Z20200814	\N	\N	\N	\N	\N	\N
@@ -78212,6 +78336,7 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 16295	1090	1409954003462262784	<p><img src="http://24.233.1.135:9000/at-exam/student_work/5/359a7a1271840708697682f08f1029e2.webp" alt="" width="373" height="497" /></p>	\N	0	10.00	1	2026-05-25 17:10:07	2026-05-25 17:10:07	Z20200814	2026-05-25 17:10:07	Z20200814	2026-07-06 21:56:41.226	f	Z20200814	\N	\N	\N	\N	\N	\N
 16304	1090	1409954053630332928	<p><img src="http://24.233.1.135:9000/at-exam/student_work/173/a8ddc05bc2a84fe4b6a47e215d7cca9f.webp" alt="" width="373" height="497" /></p>	\N	0	10.00	1	2026-05-25 17:10:07	2026-05-25 17:10:07	Z20200814	2026-05-25 17:10:07	Z20200814	2026-07-06 21:56:41.252	f	Z20200814	\N	\N	\N	\N	\N	\N
 16309	1090	1443921790916235264	<p><img src="http://24.233.1.135:9000/at-exam/student_work/64/bf12c1e650df6c4c00720fcfb16b4736.webp" alt="" width="373" height="497" /></p>	\N	1	10.00	1	2026-05-25 17:10:07	2026-05-25 17:10:07	Z20200814	2026-05-25 17:10:07	Z20200814	2026-07-06 21:56:41.302	f	Z20200814	\N			\N	\N	\N
+18301	1274	7533504571423862649	<p><span style="background-color: #bfedd2;">e2e echo check</span></p>	\N	1	\N	0	2026-12-16 00:43:27	2026-12-15 23:42:51.481	T10016	2026-12-15 23:42:51.488	T10016	2026-12-15 23:42:51.481	f		\N	\N	\N	\N	\N	\N
 14254	969	1409953846058422272	<p><img src="http://24.233.1.135:9000/at-exam/student_work/133/bd68e889b4d42ec6d0d9e3746794dbb8.webp" alt="" width="393" height="524" /></p>	\N	0	14.00	1	\N	2026-04-22 17:17:32	B20240101327	2026-04-22 17:17:32	B20240101327	2026-05-22 01:09:45	f		\N	\N	\N	该生掌握了四种调度算法的基本逻辑，FCFS、SJF及优先级算法的执行顺序与计算结果均正确。RR算法的时间片轮转队列顺序有轻微笔误，但根据连锁错误原则，其基于该顺序的周转时间计算逻辑正确，予以酌情给分。平均带权周转时间公式运用熟练。总评14分，建议复习RR算法中就绪队列的FIFO管理细节。	\N	\N
 12504	826	1409953782825095168	A	\N	0	4.00	1	2026-03-17 18:32:40	2026-03-17 18:32:40	T10016	2026-03-17 18:32:40	T10016	2026-03-17 18:32:40	f	sys	\N	\N	\N	\N	\N	\N
 12505	826	1409953784007888896	B	\N	0	4.00	1	\N	2026-03-17 18:32:53	T10016	2026-03-17 18:32:53	T10016	2026-03-17 18:32:53	f	sys	\N	\N	\N	\N	\N	\N
@@ -78656,7 +78781,6 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17954	1192	1409953755155271680	1	\N	1	0.00	1	\N	2026-08-26 16:35:07.006	B20220905220	2026-08-26 16:30:53.923	B20220905220	2026-08-26 16:35:07.009	f	sys	\N	\N	\N	\N	\N	\N
 17934	1188	1347259974136500224	<p>1</p>	\N	1	\N	0	\N	\N	B20240101323	2026-08-26 14:50:57.363	B20240101323	2026-08-26 14:50:57.363	f	\N	\N	\N	\N	\N	\N	\N
 17921	1187	1409954229380059136		\N	-1	0.00	0	\N	2026-08-26 14:14:47.308	B20240101323	2026-08-26 14:13:24.206	B20240101323	2026-08-26 14:14:47.311	f		\N	\N	\N	\N	\N	\N
-17924	1187	1409954229405224960		\N	-1	0.00	0	\N	2026-08-26 14:14:47.308	B20240101323	2026-08-26 14:13:24.224	B20240101323	2026-08-26 14:14:47.312	f		\N	\N	\N	\N	\N	\N
 17912	1186	1409954229380059136		\N	1	0.00	1	\N	\N	B20240101323	2026-08-26 14:07:56.299	B20240101323	2026-08-26 14:10:24.302	f	\N	\N	\N	\N	\N	1	\N
 17915	1186	1409954229405224960		\N	1	0.00	1	\N	\N	B20240101323	2026-08-26 14:07:56.3	B20240101323	2026-08-26 14:10:24.324	f	\N	\N	\N	\N	\N	1	\N
 17911	1186	1443928616424574976	<p>1</p>		1	0.00	2	\N	\N	B20240101323	2026-08-26 14:07:56.299	B20240101323	2026-08-26 14:07:56.299	f	\N	\N		\N		2	\N
@@ -78682,6 +78806,9 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 17956	1192	1409953755016859648	<p>软件授权是软件保护概念的延伸和发展。其目标对象同时涵盖了开发商和最终用户。其目的是在保护软件不被盗版的同时，为开发商创造更方便、更灵活的销售模式。</p>	\N	0	20.00	1	\N	2026-08-26 16:35:07.006	B20220905220	2026-08-26 16:30:53.936	23t	2026-08-26 16:40:34.544	f	23t	\N	\N	\N	\N	\N	\N
 17941	1189	1347267390639050752		\N	1	\N	0	\N	\N	B20240101323	2026-08-26 14:54:54.457	B20240101323	2026-08-26 14:54:54.457	f	\N	\N	\N	\N	\N	\N	\N
 17942	1189	1348971009411256320		\N	1	\N	0	\N	\N	B20240101323	2026-08-26 14:54:54.457	B20240101323	2026-08-26 14:54:54.457	f	\N	\N	\N	\N	\N	\N	\N
+18274	1261	1769078400000000001	{"image":"lab-env-term:1.0","entries":[{"caseName":"编写 hello.c","weight":1.0,"passed":false,"message":"未进入实验环境","seq":1},{"caseName":"编译并运行验证","weight":1.0,"passed":false,"message":"未进入实验环境","seq":2}]}	\N	1	0.00	1	\N	2026-12-07 12:59:22.611	T10016	2026-12-07 12:57:18.399	T10016	2026-12-07 12:59:22.614	f	sys	\N	\N	[{"caseName":"编写 hello.c","weight":1.0,"passed":false},{"caseName":"编译并运行验证","weight":1.0,"passed":false}]	\N	\N	\N
+18271	1261	1426533340340686848		\N	-1	0.00	0	2026-12-07 12:55:16.581	2026-12-07 12:59:22.611	T10016	2026-12-07 12:55:16.586	T10016	2026-12-07 12:59:22.613	f		\N	\N	\N	\N	\N	\N
+17924	1187	1409954229405224960		\N	1	0.00	1	\N	2026-08-26 14:14:47.308	B20240101323	2026-08-26 14:13:24.224	B20240101323	2026-08-26 14:14:47.312	f		\N	\N	\N	\N	\N	\N
 17938	1189	1357020981004210176	<p>#include &lt;stdio.h&gt;</p>\n<p>&nbsp;</p>\n<p>int isPrime(int num);</p>\n<p>&nbsp;</p>\n<p>int main() {</p>\n<p>&nbsp;&nbsp;&nbsp; int n;</p>\n<p>&nbsp;&nbsp;&nbsp;</p>\n<p>&nbsp;&nbsp;&nbsp; printf("Please input a number : ");</p>\n<p>&nbsp;&nbsp;&nbsp; scanf("%d", &amp;n);</p>\n<p>&nbsp;&nbsp;&nbsp;</p>\n<p>&nbsp;&nbsp;&nbsp; if (isPrime(n)) {</p>\n<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; printf("%d is a prime number.\\n", n);</p>\n<p>&nbsp;&nbsp;&nbsp; } else {</p>\n<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; printf("%d is not a prime number.\\n", n);</p>\n<p>&nbsp;&nbsp;&nbsp; }</p>\n<p>&nbsp;&nbsp;&nbsp; return 0;</p>\n<p>}</p>\n<p>&nbsp;</p>\n<p>int isPrime(int num) {</p>\n<p>&nbsp;&nbsp;&nbsp; int i;</p>\n<p>&nbsp;&nbsp;&nbsp;</p>\n<p>&nbsp;&nbsp;&nbsp; if (num &lt;= 1) return 0;</p>\n<p>&nbsp;&nbsp;&nbsp; else if (num == 2) return 1;</p>\n<p>&nbsp;&nbsp;&nbsp;</p>\n<p>&nbsp;&nbsp;&nbsp; for (i = 2; i &lt; num; i++) {</p>\n<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; if (num % i == 0) return 0;</p>\n<p>&nbsp;&nbsp;&nbsp; }</p>\n<p>&nbsp;&nbsp;&nbsp;</p>\n<p>&nbsp;&nbsp;&nbsp; return 1;</p>\n<p>}</p>		1	\N	0	\N	\N	B20240101323	2026-08-26 14:54:54.455	B20240101323	2026-08-26 14:54:54.455	f	\N	\N		\N	\N	\N	\N
 17939	1189	1357020981285228544	#include <stdio.h>\n\n\n\n\nint isPrime(int num);\n\n\n\n\nint main() {\n\n    int n;\n\n   \n\n    printf("Please input a number : ");\n\n    scanf("%d", &n);\n\n   \n\n    if (isPrime(n)) {\n\n        printf("%d is a prime number.\\n", n);\n\n    } else {\n\n        printf("%d is not a prime number.\\n", n);\n\n    }\n\n    return 0;\n\n}\n\n\n\n\nint isPrime(int num) {\n\n    int i;\n\n   \n\n    if (num <= 1) return 0;\n\n    else if (num == 2) return 1;\n\n   \n\n    for (i = 2; i < num; i++) {\n\n        if (num % i == 0) return 0;\n\n    }\n\n   \n\n    return 1;\n\n}	c	1	\N	0	\N	\N	B20240101323	2026-08-26 14:54:54.456	B20240101323	2026-08-26 14:54:54.456	f	\N	\N		\N	\N	\N	\N
 17940	1189	1357020981566246912	\N		1	\N	0	\N	\N	B20240101323	2026-08-26 14:54:54.456	B20240101323	2026-08-26 14:54:54.456	f	\N	\N		\N	\N	\N	\N
@@ -78759,6 +78886,8 @@ COPY public.exam_answer (id, exam_record_id, question_id, answer, code_language,
 18047	1211	1347594052660498432	C	\N	0	30.00	1	\N	\N	B20230302313	2026-09-01 15:52:26.793	B20230302313	2026-09-01 15:52:26.793	f	sys	\N	\N	\N	\N	\N	\N
 18048	1211	1347594220357160960	B	\N	1	0.00	1	\N	\N	B20230302313	2026-09-01 15:52:26.793	B20230302313	2026-09-01 15:52:26.793	f	sys	\N	\N	\N	\N	\N	\N
 4355	228	1409953807663763456	<p><img src="http://24.233.1.135:9000/at-exam/student_work/173/cfad5c6c422f7a1c5815ae5a67a462ac.jpg" alt="" width="291" height="388" /></p>	\N	0	16.00	1	\N	2025-11-27 15:54:49	B20230904314	2025-09-19 15:52:36	B20230904314	2026-10-26 22:42:00.808396	f	\N	\N	\N	\N	学生对进程与线程的异同点有较清晰的比较，能正确指出线程并发粒度更细、资源共享、管理开销小等关键差异，但未充分说明进程是资源分配单位、线程是调度单位的核心区别，且未提及状态、生命周期等共同点，表达略显简略。	1	\N
+18299	1273	7533499844845896260	#include <stdio.h>\r\n#include "utils.h"\r\n\r\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\r\nint main(void)\r\n{\r\n    int a, b;\r\n    scanf("%d %d", &a, &b);\r\nprintf("%d %d\\n", add(a, b), mul(a, b));\r\n\r\n\r\n	c	0	3.00	1	2026-12-15 21:05:45	2026-12-15 20:39:15.901	T10016	2026-12-15 20:39:15.901	T10016	2026-12-15 20:39:15.901	f	sys	\N	\N	[{"caseName":"样例·正数","passed":true,"weight":1.0},{"caseName":"样例·负数","passed":true,"weight":1.0},{"caseName":"隐藏·大数","passed":true,"weight":1.0}]	\N	\N	[{"fileName":"main.c","slots":["printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b));"]},{"fileName":"add.c","slots":["return a + b;"]},{"fileName":"mul.c","slots":["int mul(int a, int b)\\n{\\n    return a * b;\\n}\\n"]}]
+18300	1273	7533499844845990001		java	0	5.00	1	2026-12-15 21:05:51	2026-12-15 20:59:16.681	T10016	2026-12-15 20:59:16.681	T10016	2026-12-15 20:59:16.681	f	sys	\N	\N	[{"caseName":"样例·正数","passed":true,"weight":1.0},{"caseName":"样例·负数","passed":true,"weight":1.0},{"caseName":"隐藏·大数","passed":true,"weight":1.0}]	\N	\N	[{"fileName":"Solution.java","content":"import java.util.Scanner;\\n\\npublic class Solution {\\n    public int add(int a, int b) {\\n        return a + b;\\n    }\\n\\n    public int mul(int a, int b) {\\n        return a * b;\\n    }\\n}"}]
 \.
 
 
@@ -82418,6 +82547,9 @@ COPY public.exam_question_relation (id, exam_id, question_id, sort, creator, cre
 3661	284	1551920104499974144	1	23t	2026-09-22 11:43:34.438	seedfix	2026-11-27 11:24:44.562732	t	10.00	472	\N
 3662	284	1551920104634191872	0	23t	2026-09-22 11:43:34.448	seedfix	2026-11-27 11:24:44.562732	t	10.00	472	\N
 3667	26	999	996	Z20200814	2026-09-30 20:53:46.381	seedfix	2026-11-27 11:24:54.593928	t	5.00	1	\N
+3675	290	7533504571423862649	1	Z20200814	2026-11-30 11:42:21.453	Z20200814	2026-11-30 11:42:21.453	f	5.00	477	\N
+3676	290	7533499844845896260	2	Z20200814	2026-11-30 11:42:21.457	Z20200814	2026-11-30 11:42:21.457	f	3.00	477	\N
+3678	290	7533499844845990001	3	Z20200814	2026-12-15 20:22:43.620651	Z20200814	2026-12-15 20:22:43.620651	f	5.00	477	\N
 3669	287	1575247424786665472	1	23t	2026-11-25 20:35:17.927	23t	2026-11-25 20:35:17.927	f	10.00	474	\N
 3120	154	1351864139533914112	6	23t	2026-05-30 00:45:18	seedfix	2026-11-27 11:24:44.562732	t	0.00	181	\N
 2595	155	1355221987399700480	12	23t	2025-06-06 01:59:58	seedfix	2026-11-27 11:24:54.593928	t	\N	1	\N
@@ -82445,9 +82577,6 @@ COPY public.exam_question_relation (id, exam_id, question_id, sort, creator, cre
 3670	288	1426533340340686848	1	Z20200814	2026-11-30 11:21:08.133	Z20200814	2026-11-30 11:21:51.216	f	50.00	475	\N
 3673	288	1769078400000000001	2	Z20200814	2026-11-30 11:21:12.388	Z20200814	2026-11-30 11:22:09.211	f	50.00	475	\N
 3674	289	1576923241786773504	1	Z20200814	2026-11-30 11:31:54.926	Z20200814	2026-11-30 11:32:04.077	f	100.00	476	\N
-3675	290	1576922131680333824	1	Z20200814	2026-11-30 11:42:21.453	Z20200814	2026-11-30 11:42:21.453	f	5.00	477	\N
-3676	290	1576925106947624960	0	Z20200814	2026-11-30 11:42:21.457	Z20200814	2026-11-30 11:42:21.457	f	3.00	477	\N
-3677	290	1576925590504738816	0	Z20200814	2026-11-30 12:12:27.756845	Z20200814	2026-11-30 12:12:27.756845	f	2.00	477	\N
 \.
 
 
@@ -82460,7 +82589,6 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 74	41	2	136	2025-04-02 06:46:46	2025-04-02 06:55:44	20.00	10	10	0	T10005	2025-04-02 06:46:46	T10005	2026-01-15 15:49:47	f
 82	41	2	136	2025-04-07 01:13:51	2025-04-07 01:14:22	0.00	0	20	0	T10005	2025-04-07 01:13:51	T10005	2026-01-15 15:49:47	f
 86	41	2	136	2025-04-08 02:52:48	2025-04-08 02:55:15	0.00	0	20	0	T10005	2025-04-08 02:52:48	T10005	2026-01-15 15:49:47	f
-87	41	2	136	2025-04-08 02:56:55	\N	\N	\N	\N	0	T10005	2025-04-08 02:56:55	T10005	2025-04-08 02:56:55	f
 95	41	0	140	2025-04-09 06:42:48	2025-04-09 06:53:02	88.00	33	19	3	T10005	2025-04-09 06:42:48	23t	2025-04-09 06:42:48	f
 97	41	0	144	2025-04-09 15:00:37	2025-04-09 15:05:22	93.00	9	12	3	T10005	2025-04-09 15:00:37	23t	2025-04-09 15:00:37	f
 98	41	0	145	2025-04-09 15:05:31	2025-04-09 15:11:36	80.00	2	19	3	T10005	2025-04-09 15:05:31	23t	2025-04-09 15:05:31	f
@@ -82470,18 +82598,11 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 103	41	1	150	2025-04-09 15:15:08	2025-04-09 15:15:21	82.00	0	7	3	T10005	2025-04-09 15:15:08	23t	2025-04-09 15:15:08	f
 104	41	2	143	2025-04-09 15:15:27	2025-04-09 15:29:08	94.00	10	10	3	T10005	2025-04-09 15:15:27	23t	2025-04-09 15:15:27	f
 110	41	0	153	2025-04-11 01:23:37	2025-04-11 01:26:01	95.00	0	2	3	T10005	2025-04-11 01:23:37	23t	2025-04-11 01:23:37	f
-143	41	0	153	2025-05-21 02:23:28	\N	\N	\N	\N	0	T10005	2025-05-21 02:23:28	T10005	2025-05-21 02:23:28	f
-158	41	1	149	2025-05-27 02:39:29	\N	\N	\N	\N	0	T10005	2025-05-27 02:39:29	T10005	2025-05-27 02:39:29	f
 160	41	0	140	2025-05-27 02:39:45	2025-07-17 07:56:47	0.00	0	52	0	T10005	2025-07-17 07:56:47	T10005	2026-01-15 15:49:47	f
-178	41	1	147	2025-06-24 03:40:33	\N	\N	\N	\N	0	T10005	2025-06-24 03:40:33	T10005	2025-06-24 03:40:33	f
 182	41	0	166	2025-07-17 07:23:44	2025-08-13 09:12:15	0.00	0	30	3	T10005	2025-07-17 07:23:44	T10005	2025-08-13 17:12:14	f
 187	41	0	144	2025-07-17 07:54:45	2025-07-17 08:14:04	0.00	0	21	3	T10005	2025-07-17 07:54:45	T10005	2025-07-17 16:14:04	f
 188	41	0	140	2025-07-17 07:56:55	2026-01-04 16:41:19	0.00	0	10	0	T10005	2026-01-04 16:41:19	T10005	2026-01-15 15:49:47	f
-197	41	0	166	2025-08-14 09:07:50	\N	\N	\N	\N	0	T10005	2025-08-14 09:07:50	T10005	2025-08-14 09:07:50	f
 198	41	2	143	2025-08-14 09:08:14	\N	\N	\N	\N	0	T10005	2025-08-14 09:08:14	T10005	2025-08-14 09:08:14	f
-200	41	0	145	2025-08-26 07:25:47	\N	\N	\N	\N	0	T10005	2025-08-26 07:25:47	T10005	2025-08-26 07:25:47	f
-201	41	1	150	2025-08-28 01:07:19	\N	\N	\N	\N	0	T10005	2025-08-28 01:07:19	T10005	2025-08-28 01:07:19	f
-213	41	1	148	2025-09-08 15:33:01	\N	\N	\N	\N	0	T10005	2025-09-08 15:33:01	T10005	2025-09-08 15:33:01	f
 214	41	0	193	2025-09-11 10:30:43	2025-09-11 10:36:39	33.00	12	16	3	T10005	2025-09-11 10:30:43	T10005	2025-09-11 10:37:12	f
 215	165	0	197	2025-09-19 08:49:53	2025-10-10 15:50:23	81.00	10	3	3	B20200101101	2025-09-19 08:49:53	Z20200814	2025-11-20 10:35:54	f
 217	180	0	197	2025-09-19 14:50:33	2025-11-14 22:22:35	89.00	11	2	3	B20230101538	2025-09-19 14:50:33	B20230101538	2025-11-19 21:40:14	f
@@ -82509,6 +82630,14 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 242	248	0	197	2025-09-19 15:44:39	2025-11-14 15:41:01	89.00	11	2	3	B20230302411	2025-09-19 15:44:39	B20230302411	2025-11-21 09:08:56	f
 243	242	0	197	2025-09-19 15:44:43	2025-10-10 15:51:42	85.00	11	2	3	B20230302405	2025-09-19 15:44:43	B20230302405	2025-11-21 09:00:38	f
 244	219	0	197	2025-09-19 15:44:54	2025-10-10 15:56:21	88.00	11	2	3	B20230302317	2025-09-19 15:44:54	B20230302317	2025-11-20 00:47:52	f
+87	41	2	136	2025-04-08 02:56:55	\N	0.00	0	19	0	T10005	2025-04-08 02:56:55	T10005	2026-12-14 22:41:57.203	f
+143	41	0	153	2025-05-21 02:23:28	\N	0.00	0	2	0	T10005	2025-05-21 02:23:28	T10005	2026-12-14 22:41:57.242	f
+158	41	1	149	2025-05-27 02:39:29	\N	0.00	0	10	0	T10005	2025-05-27 02:39:29	T10005	2026-12-14 22:41:57.326	f
+178	41	1	147	2025-06-24 03:40:33	\N	0.00	0	7	0	T10005	2025-06-24 03:40:33	T10005	2026-12-14 22:41:57.394	f
+197	41	0	166	2025-08-14 09:07:50	\N	0.00	0	20	0	T10005	2025-08-14 09:07:50	T10005	2026-12-14 22:41:57.466	f
+200	41	0	145	2025-08-26 07:25:47	\N	0.00	0	20	0	T10005	2025-08-26 07:25:47	T10005	2026-12-14 22:41:57.51	f
+201	41	1	150	2025-08-28 01:07:19	\N	0.00	0	6	0	T10005	2025-08-28 01:07:19	T10005	2026-12-14 22:41:57.56	f
+213	41	1	148	2025-09-08 15:33:01	\N	0.00	0	7	0	T10005	2025-09-08 15:33:01	T10005	2026-12-14 22:41:57.608	f
 245	224	0	197	2025-09-19 15:44:58	2025-11-14 15:39:29	85.00	11	2	3	B20230302322	2025-09-19 15:44:58	B20230302322	2025-11-20 01:03:02	f
 246	232	0	197	2025-09-19 15:44:58	2025-10-10 15:52:56	88.00	11	2	3	B20230302330	2025-09-19 15:44:58	B20230302330	2025-11-21 08:47:24	f
 247	200	0	197	2025-09-19 15:45:01	2025-10-10 15:47:40	78.00	9	4	3	B20231301121	2025-09-19 15:45:01	B20231301121	2025-11-19 23:55:35	f
@@ -82904,20 +83033,16 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 788	179	0	201	2025-11-26 16:19:08	2025-12-11 00:17:40	96.00	16	1	3	B20230101520	2025-11-26 16:19:08	Z20200814	2025-12-10 10:13:10	f
 789	179	0	202	2025-11-26 16:19:30	2025-12-11 00:18:29	90.00	11	5	3	B20230101520	2025-11-26 16:19:30	Z20200814	2025-12-10 15:10:28	f
 800	41	0	140	2026-01-05 16:41:38	\N	\N	\N	\N	0	T10005	2026-01-05 16:41:38	T10005	2026-01-05 16:41:38	f
-807	442	1	210	2026-03-08 16:11:02	\N	\N	\N	\N	0	T10016	2026-03-08 16:11:02	T10016	2026-03-08 16:11:02	f
-808	292	1	210	2026-03-12 16:32:48	\N	\N	\N	\N	0	B20240302318	2026-03-12 16:32:48	B20240302318	2026-03-12 16:32:48	f
 809	308	1	210	2026-03-12 16:38:46	2026-03-12 16:42:46	0.00	0	0	1	B20240501135	2026-03-12 16:38:46	B20240501135	2026-03-12 16:38:46	f
 812	309	1	210	2026-03-12 16:54:12	2026-03-12 20:09:57	0.00	0	0	1	B20241201206	2026-03-12 16:54:12	B20241201206	2026-03-12 16:54:12	f
-813	342	1	210	2026-03-12 16:57:24	\N	\N	\N	\N	0	B20240302428	2026-03-12 16:57:24	B20240302428	2026-03-12 16:57:24	f
-814	279	1	210	2026-03-12 18:29:28	\N	\N	\N	\N	0	B20240302304	2026-03-12 18:29:28	B20240302304	2026-03-12 18:29:28	f
-816	335	1	210	2026-03-12 19:48:37	\N	\N	\N	\N	0	B20240302421	2026-03-12 19:48:37	B20240302421	2026-03-12 19:48:37	f
-817	341	1	210	2026-03-12 19:49:01	\N	\N	\N	\N	0	B20240302427	2026-03-12 19:49:01	B20240302427	2026-03-12 19:49:01	f
-820	288	1	210	2026-03-12 21:33:02	\N	\N	\N	\N	0	B20240302313	2026-03-12 21:33:02	B20240302313	2026-03-12 21:33:02	f
-821	338	1	210	2026-03-14 11:11:30	\N	\N	\N	\N	0	B20240302424	2026-03-14 11:11:30	B20240302424	2026-03-14 11:11:30	f
-822	334	1	210	2026-03-14 12:29:45	\N	\N	\N	\N	0	B20240302420	2026-03-14 12:29:45	B20240302420	2026-03-14 12:29:45	f
+807	442	1	210	2026-03-08 16:11:02	\N	0.00	0	3	0	T10016	2026-03-08 16:11:02	T10016	2026-12-14 22:41:57.638	f
+808	292	1	210	2026-03-12 16:32:48	\N	0.00	0	3	0	B20240302318	2026-03-12 16:32:48	B20240302318	2026-12-14 22:41:57.66	f
+813	342	1	210	2026-03-12 16:57:24	\N	0.00	0	3	0	B20240302428	2026-03-12 16:57:24	B20240302428	2026-12-14 22:41:57.726	f
+814	279	1	210	2026-03-12 18:29:28	\N	0.00	0	3	0	B20240302304	2026-03-12 18:29:28	B20240302304	2026-12-14 22:41:57.748	f
+816	335	1	210	2026-03-12 19:48:37	\N	0.00	0	3	0	B20240302421	2026-03-12 19:48:37	B20240302421	2026-12-14 22:41:57.794	f
+817	341	1	210	2026-03-12 19:49:01	\N	0.00	0	3	0	B20240302427	2026-03-12 19:49:01	B20240302427	2026-12-14 22:41:57.816	f
 823	286	1	210	2026-03-15 22:46:15	2026-03-15 22:54:01	0.00	0	0	1	B20240302311	2026-03-15 22:46:15	B20240302311	2026-03-15 22:46:15	f
 824	276	1	210	2026-03-16 14:18:27	2026-03-16 14:32:29	0.00	0	0	1	B20240302301	2026-03-16 14:18:27	B20240302301	2026-03-16 14:18:27	f
-825	296	1	210	2026-03-16 21:15:47	\N	\N	\N	\N	0	B20240302322	2026-03-16 21:15:47	B20240302322	2026-03-16 21:15:47	f
 827	344	0	212	2026-03-18 08:49:20	2026-03-26 09:36:48	94.00	12	1	3	B20240302430	2026-03-18 08:49:20	B20240302430	2026-03-18 08:49:20	f
 828	279	0	212	2026-03-18 08:49:45	2026-04-16 14:08:03	72.00	12	1	3	B20240302304	2026-03-18 08:49:45	B20240302304	2026-03-18 08:49:45	f
 829	335	0	212	2026-03-18 08:49:53	2026-03-26 09:39:08	98.00	13	0	3	B20240302421	2026-03-18 08:49:53	B20240302421	2026-03-18 08:49:53	f
@@ -82963,6 +83088,10 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 873	320	0	212	2026-03-18 08:56:30	2026-05-20 17:03:10	92.00	11	2	3	B20240302406	2026-03-18 08:56:30	B20240302406	2026-05-20 16:11:19	f
 875	278	0	212	2026-03-18 08:58:34	2026-03-26 09:37:15	94.00	10	3	3	B20240302303	2026-03-18 08:58:34	anonymousUser	2026-03-18 08:58:34	f
 876	298	0	212	2026-03-18 08:59:12	2026-03-26 09:39:37	86.00	10	3	3	B20240302324	2026-03-18 08:59:12	B20240302324	2026-03-19 07:35:59	f
+820	288	1	210	2026-03-12 21:33:02	\N	0.00	0	1	0	B20240302313	2026-03-12 21:33:02	B20240302313	2026-12-14 22:41:57.874	f
+821	338	1	210	2026-03-14 11:11:30	\N	0.00	0	3	0	B20240302424	2026-03-14 11:11:30	B20240302424	2026-12-14 22:41:57.894	f
+822	334	1	210	2026-03-14 12:29:45	\N	0.00	0	3	0	B20240302420	2026-03-14 12:29:45	B20240302420	2026-12-14 22:41:57.914	f
+825	296	1	210	2026-03-16 21:15:47	\N	0.00	0	3	0	B20240302322	2026-03-16 21:15:47	B20240302322	2026-12-14 22:41:57.936	f
 877	324	0	212	2026-03-18 08:59:21	2026-04-15 17:38:29	72.00	6	7	3	B20240302410	2026-03-18 08:59:21	B20240302410	2026-04-15 17:35:49	f
 878	285	0	212	2026-03-18 08:59:35	\N	81.00	10	3	3	B20240302310	2026-03-18 08:59:35	B20240302310	2026-05-07 23:03:23	f
 879	337	1	210	2026-03-18 08:59:45	\N	\N	\N	\N	0	B20240302423	2026-03-18 08:59:45	B20240302423	2026-03-18 08:59:45	f
@@ -83255,9 +83384,6 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 826	442	0	212	2026-03-17 18:32:40	\N	8.00	2	0	3	T10016	2026-03-17 18:32:40	T10016	2026-07-06 22:37:53.387705	f
 1126	323	0	216	2026-05-27 16:00:09	\N	96.00	13	3	3	B20240302409	2026-05-27 16:00:09	B20240302409	2026-07-06 13:29:06.103	f
 1133	330	0	216	2026-05-27 16:02:27	\N	96.00	13	3	3	B20240302416	2026-05-27 16:02:27	B20240302416	2026-07-06 13:29:06.103	f
-810	308	1	210	2026-03-12 16:44:33	2026-03-12 16:55:20	0.00	0	0	2	B20240501135	2026-03-12 16:44:33	B20240501135	2026-07-06 22:37:53.387705	f
-811	318	1	210	2026-03-12 16:45:41	2026-03-12 22:51:07	0.00	0	0	2	B20240302404	2026-03-12 16:45:41	B20240302404	2026-07-06 22:37:53.387705	f
-815	283	1	210	2026-03-12 19:25:23	2026-03-12 20:22:00	0.00	0	0	2	B20240302308	2026-03-12 19:25:23	B20240302308	2026-07-06 22:37:53.387705	f
 707	260	0	202	2025-11-19 19:12:57	\N	0.00	0	12	3	B20230302423	2025-11-19 19:12:57	B20230302423	2026-07-06 22:37:53.387705	f
 721	256	0	202	2025-11-19 19:20:47	\N	0.00	0	12	3	B20230302419	2025-11-19 19:20:47	B20230302419	2026-07-06 22:37:53.387705	f
 742	228	0	202	2025-11-19 19:58:28	\N	0.00	0	12	3	B20230302326	2025-11-19 19:58:28	B20230302326	2026-07-06 22:37:53.387705	f
@@ -83267,7 +83393,10 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 1188	902	0	225	2026-08-26 14:50:00.631	2026-08-26 14:50:57.405	0.00	0	0	1	B20240101323	2026-08-26 14:50:00.631	B20240101323	2026-08-26 14:50:00.631	f
 1189	902	0	226	2026-08-26 14:52:54.682	2026-08-26 14:54:54.488	0.00	0	0	1	B20240101323	2026-08-26 14:52:54.682	B20240101323	2026-08-26 14:52:54.682	f
 1190	902	0	226	2026-08-26 15:26:09.756	\N	\N	\N	\N	0	B20240101323	2026-08-26 15:26:09.756	B20240101323	2026-08-26 15:26:09.756	f
-1187	902	0	224	2026-08-26 14:11:23.438	2026-08-26 14:14:47.353	5.00	1	3	1	B20240101323	2026-08-26 14:11:23.438	B20240101323	2026-08-26 14:11:23.438	f
+810	308	1	210	2026-03-12 16:44:33	2026-03-12 16:55:20	0.00	0	1	2	B20240501135	2026-03-12 16:44:33	B20240501135	2026-12-14 22:41:57.682	f
+811	318	1	210	2026-03-12 16:45:41	2026-03-12 22:51:07	0.00	0	1	2	B20240302404	2026-03-12 16:45:41	B20240302404	2026-12-14 22:41:57.704	f
+815	283	1	210	2026-03-12 19:25:23	2026-03-12 20:22:00	0.00	0	1	2	B20240302308	2026-03-12 19:25:23	B20240302308	2026-12-14 22:41:57.77	f
+1187	902	0	224	2026-08-26 14:11:23.438	2026-08-26 14:14:47.353	5.00	1	4	1	B20240101323	2026-08-26 14:11:23.438	B20240101323	2026-12-14 22:41:57.952	f
 1199	1162	0	231	2026-08-26 17:08:28.733	2026-08-26 17:19:39.083	10.00	2	3	0	B20190202403	2026-08-26 17:08:28.733	B20190202403	2026-08-26 17:54:39.683	f
 1192	177	0	227	2026-08-26 16:28:53.655	2026-08-26 16:35:07.083	70.00	2	4	0	B20220905220	2026-08-26 16:28:53.655	B20220905220	2026-08-26 16:41:58.093	f
 1207	215	1	244	2026-09-01 15:32:40.2	2026-09-01 15:32:59.221	80.00	3	1	3	B20230302313	2026-09-01 15:32:40.2	B20230302313	2026-09-01 15:32:40.2	f
@@ -83294,9 +83423,9 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 931	283	0	213	2026-04-01 08:49:02	\N	93.50	12	0	3	B20240302308	2026-04-01 08:49:02	B20240302308	2026-05-08 14:35:07	f
 939	287	0	213	2026-04-01 08:50:30	2026-04-23 14:55:03	87.50	11	1	3	B20240302312	2026-04-01 08:50:30	B20240302312	2026-04-01 08:50:30	f
 950	273	0	213	2026-04-01 08:53:19	2026-04-23 15:21:51	89.50	11	1	3	B20230102121	2026-04-01 08:53:19	B20230102121	2026-04-01 08:53:19	f
-818	291	1	210	2026-03-12 20:02:22	2026-03-12 20:35:58	0.00	0	0	3	B20240302317	2026-03-12 20:02:22	B20240302317	2026-10-05 09:15:32.02262	f
-819	298	1	210	2026-03-12 20:37:06	2026-03-12 21:21:17	0.00	0	0	3	B20240302324	2026-03-12 20:37:06	B20240302324	2026-10-05 09:15:32.02262	f
 961	307	0	213	2026-04-01 15:03:55	\N	70.50	10	2	2	B20240302333	2026-04-01 15:03:55	B20240302333	2026-10-28 22:10:16.59225	f
+818	291	1	210	2026-03-12 20:02:22	2026-03-12 20:35:58	0.00	0	3	3	B20240302317	2026-03-12 20:02:22	B20240302317	2026-12-14 22:41:57.838	f
+819	298	1	210	2026-03-12 20:37:06	2026-03-12 21:21:17	0.00	0	3	3	B20240302324	2026-03-12 20:37:06	B20240302324	2026-12-14 22:41:57.856	f
 96	41	0	142	2025-04-09 14:53:08	2025-04-09 15:00:30	83.00	20	12	2	T10005	2025-04-09 14:53:08	23t	2026-10-28 22:10:16.59225	f
 185	41	0	142	2025-07-17 07:24:14	2025-07-17 07:54:05	5.00	0	10	2	T10005	2025-07-17 07:54:05	T10005	2026-10-28 22:10:16.59225	f
 345	167	0	198	2025-10-11 14:03:41	2025-10-17 16:13:10	88.00	10	2	2	B20220101120	2025-10-11 14:03:41	B20220101120	2026-10-28 22:10:16.59225	f
@@ -83462,11 +83591,18 @@ COPY public.exam_record (id, user_id, type, exam_id, start_time, end_time, score
 585	222	0	201	2025-11-19 13:55:19	2025-12-10 18:26:13	74.00	7	9	2	B20230302320	2025-11-19 13:55:19	Z20200814	2026-10-28 22:10:16.59225	f
 654	204	0	201	2025-11-19 17:56:24	2025-12-10 11:30:12	90.00	12	4	2	B20230302302	2025-11-19 17:56:24	Z20200814	2026-10-28 22:10:16.59225	f
 1244	442	0	269	2026-11-04 18:58:52.213	\N	\N	\N	\N	0	T10016	2026-11-04 18:58:52.213	T10016	2026-11-04 18:58:52.213	f
+1263	442	0	289	2026-12-07 13:04:23.769	2026-12-07 13:23:53.868	0.00	0	0	1	T10016	2026-12-07 13:04:23.769	T10016	2026-12-07 13:23:53.876	f
 1247	442	0	287	2026-11-27 10:28:18.008	\N	\N	\N	\N	0	T10016	2026-11-27 10:28:18.008	T10016	2026-11-27 10:28:18.008	f
 1248	442	0	237	2026-11-30 11:04:56.352	\N	\N	\N	\N	0	T10016	2026-11-30 11:04:56.352	T10016	2026-11-30 11:04:56.352	f
-1249	442	0	288	2026-11-30 11:22:41.116	\N	\N	\N	\N	0	T10016	2026-11-30 11:22:41.116	T10016	2026-11-30 11:22:41.116	f
-1250	442	0	289	2026-11-30 11:32:27.609	\N	\N	\N	\N	0	T10016	2026-11-30 11:32:27.609	T10016	2026-11-30 11:32:27.609	f
-1251	442	0	290	2026-11-30 11:52:20.452	\N	\N	\N	\N	0	T10016	2026-11-30 11:52:20.452	T10016	2026-11-30 11:52:20.452	f
+1264	442	0	288	2026-12-07 14:53:18.533	\N	\N	\N	\N	3	T10016	2026-12-07 14:53:18.533	T10016	2026-12-07 14:53:18.533	f
+1261	442	0	288	2026-12-07 12:55:16.564	2026-12-07 12:59:22.692	0.00	0	1	3	T10016	2026-12-07 12:55:16.564	T10016	2026-12-07 12:59:22.721	f
+1262	442	0	288	2026-12-07 13:00:28.72	2026-12-07 13:03:29.887	0.00	0	1	3	T10016	2026-12-07 13:00:28.72	T10016	2026-12-07 13:03:29.902	f
+1267	442	0	290	2026-12-08 09:03:05.158	2026-12-08 09:06:06.366	0.00	0	0	1	T10016	2026-12-08 09:03:05.158	T10016	2026-12-08 09:06:06.441	f
+1268	442	0	290	2026-12-08 09:59:10.783	2026-12-08 10:02:11.397	0.00	0	0	1	T10016	2026-12-08 09:59:10.783	T10016	2026-12-08 10:03:12.647	f
+1269	442	0	290	2026-12-08 10:02:31.724	2026-12-08 10:05:32.894	0.00	0	0	1	T10016	2026-12-08 10:02:31.724	T10016	2026-12-08 10:06:33.909	f
+1270	442	0	290	2026-12-08 10:05:49.698	2026-12-08 10:08:50.969	0.00	0	0	1	T10016	2026-12-08 10:05:49.698	T10016	2026-12-08 10:09:52.136	f
+1273	442	0	290	2026-12-15 20:37:14.796	2026-12-15 21:05:51.832	8.00	2	0	2	T10016	2026-12-15 20:37:14.796	T10016	2026-12-15 21:05:56.285	f
+1274	442	0	290	2026-12-15 23:42:51.425	\N	\N	\N	\N	0	T10016	2026-12-15 23:42:51.425	T10016	2026-12-15 23:42:51.425	f
 \.
 
 
@@ -83547,10 +83683,10 @@ COPY public.question_category (id, category_name, category_desc, parent_id, sort
 79	作业一	\N	67	1	23t	2026-01-05 11:07:43	23t	2026-01-05 11:07:43	f	0	f	1	26	\N
 80	作业二	\N	67	2	23t	2026-01-05 11:07:59	23t	2026-01-05 11:07:59	f	0	f	1	26	\N
 63	程序设计基础（2024计科）	\N	-1	1	23t	2026-01-04 16:49:14	23t	2026-06-21 23:31:34.57	f	0	f	1	26	33
-62	Demo	\N	-1	100	Z20200814	2025-10-11 11:32:41	Z20200814	2025-10-11 11:32:41	f	0	f	1	137	126
 82	程序设计基础2026	\N	-1	100	Z20050715	2026-09-07 16:33:45.423	Z20050715	2026-09-07 16:33:45.423	f	0	f	1	1051	33
 83	实验环境题E2E	\N	-1	100	admin	2026-11-23 23:20:49.939	sys	2026-11-24 00:25:04.359501	t	0	f	1	\N	102
 9001	E2E实验	TrialModal E2E 专用（本地）	-1	99	23t	2026-11-27 10:48:39.069776	23t	2026-11-27 10:48:39.069776	f	0	f	1	26	\N
+62	Demo	\N	-1	100	Z20200814	2025-10-11 11:32:41	Z20200814	2025-10-11 11:32:41	f	0	f	1	137	126
 \.
 
 
@@ -83566,6 +83702,7 @@ COPY public.question_category_share (id, category_id, teacher_id, sharer_id, is_
 6	15	15	12	f
 7	4	24	12	f
 10	38	24	12	f
+7533500000000000002	62	26	137	f
 \.
 
 
@@ -83574,6 +83711,7 @@ COPY public.question_category_share (id, category_id, teacher_id, sharer_id, is_
 --
 
 COPY public.question_category_student_visibility (id, category_id, target_type, target_id, is_deleted) FROM stdin;
+7533500000000000001	62	TEACHING_CLASS	34	f
 \.
 
 
@@ -83582,6 +83720,7 @@ COPY public.question_category_student_visibility (id, category_id, target_type, 
 --
 
 COPY public.question_category_student_visibility_config (category_id) FROM stdin;
+62
 \.
 
 
@@ -84621,10 +84760,6 @@ COPY public.question_choices (id, category_id, question_name, choices_type, answ
 1409954228625084416	41	若用8个字(字长32位)组成的位示图管理内存,假定用户归还块号为100的内存块时,它对应位示图的位置为( )。	0	C	5.00	位示图是一种用于管理内存分配的数据结构，每个位代表一个内存块的状态（已分配或未分配）。本题中，位示图由8个字组成，每个字长32位，因此总共有8 * 32 = 256个位，可以管理256个内存块。\n\n要找到块号为100的内存块对应的位示图位置，需要进行以下计算：\n1. 字号计算：字号 = 块号 / 字长 = 100 / 32 = 3.125，取整后为3。由于字号从0开始计数，因此实际字号为4。\n2. 块号计算：块号 = 块号 % 字长 = 100 % 32 = 4。\n\n因此，块号为100的内存块对应的位示图位置为字号4，块号4。	1	anonymousUser	2025-08-26 09:34:44	anonymousUser	2025-08-26 09:34:43	f	10	\N	\N	\N	\N	0	\N
 1409954228725747712	41	假如一个文件系统的物理块大小是4KB，有一个文件的大小是245KB，请问需要给这个文件分配()个物理块。	0	C	5.00	要计算文件所需的物理块数量，首先需要将文件大小除以物理块大小。文件大小为245KB，物理块大小为4KB。计算过程为：245KB / 4KB = 61.25。由于不能分配部分物理块，因此需要向上取整，得到62个物理块。因此，正确答案是C。	1	anonymousUser	2025-08-26 09:34:44	anonymousUser	2025-08-26 09:34:43	f	11	\N	\N	\N	\N	0	\N
 1409954228897714176	41	每次移动到离现在位置最近的磁道的磁盘调度方法是()。	0	B	5.00	SSTF（Shortest Seek Time First）调度算法是一种磁盘调度策略，其核心思想是每次选择离当前磁头位置最近的磁道进行访问。这种方法可以减少磁头的移动距离，从而提高磁盘的访问效率。与FCFS（先来先服务）相比，SSTF能够显著减少平均寻道时间，但可能会导致某些请求长时间得不到响应，即产生“饥饿”现象。SCAN和LOOK算法则是基于磁头移动方向的调度策略，它们会在磁头移动过程中处理经过的磁道请求，而不仅仅是选择最近的磁道。因此，正确答案是B。	1	anonymousUser	2025-08-26 09:34:44	anonymousUser	2025-08-26 09:34:43	f	12	\N	\N	\N	\N	0	\N
-1457692257468682240	79	<p>C语言编译程序的功能是（ ）。</p>	0	C	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1	\N	\N	\N	\N	0	\N
-1457692257808420864	79	<p>以下叙述中错误的是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2	\N	\N	\N	\N	0	\N
-1457692258122993664	79	<p>C语言源程序名的后缀是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3	\N	\N	\N	\N	0	\N
-1457692258441760768	79	<p>以下叙述中错误的是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	4	\N	\N	\N	\N	0	\N
 1457692258764722176	79	<p>关于C语言标识符，以下叙述错误的是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	5	\N	\N	\N	\N	0	\N
 1457692259070906368	79	<p>以下C语言用户标识符中，不合法的是（ ）。</p>	0	D	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	6	\N	\N	\N	\N	0	\N
 1457692259280621568	79	<p>以下选项中，能用作用户标识符的（ ）。</p>	0	C	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	7	\N	\N	\N	\N	0	\N
@@ -84646,6 +84781,10 @@ COPY public.question_choices (id, category_id, question_name, choices_type, answ
 1457692265232338944	79	<p>在C语言中，以下哪个循环会至少执行一次循环体？</p>	0	C	1.00	\N	1	anonymousUser	2026-01-05 11:08:39	anonymousUser	2026-01-05 11:08:37	f	32	\N	\N	\N	\N	0	\N
 1457692265521745920	79	<p>执行以下C程序，运行结果是（）。</p>\n<p><img src="http://24.233.1.135:9000/at-exam/default/19/11a20822e5b66f49efb62d99b60e44e2.jpg"></p>	0	C	1.00		1	anonymousUser	2026-01-05 11:08:39	23t	2026-01-05 11:12:40	f	33	\N	\N	\N	\N	0	\N
 1457692265723072512	79	<p>以下哪个选项可以用来创建一个无限循环？</p>	0	D	1.00	\N	1	anonymousUser	2026-01-05 11:08:39	anonymousUser	2026-01-05 11:08:37	f	34	\N	\N	\N	\N	0	\N
+1457692257808420864	79	<p>以下叙述中错误的是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	2	\N	\N	\N	\N	0	\N
+1457692258441760768	79	<p>以下叙述中错误的是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	4	\N	\N	\N	\N	0	\N
+1457692258122993664	79	<p>C语言源程序名的后缀是（ ）。</p>	0	A	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	3	\N	\N	\N	\N	0	\N
+1457692257468682240	79	<p>C语言编译程序的功能是（ ）。</p>	0	C	1.00	\N	1	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	1	\N	\N	\N	\N	0	\N
 \.
 
 
@@ -84653,16 +84792,22 @@ COPY public.question_choices (id, category_id, question_name, choices_type, answ
 -- Data for Name: question_code_file; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-COPY public.question_code_file (id, question_id, file_role, file_name, content, editable_slots, sort, is_deleted, create_time, update_time, creator, operator, ref_slots) FROM stdin;
-1	1576923241786773504	entry	main.js	int i;	\N	0	f	2026-11-30 11:29:58.661003	2026-11-30 11:29:58.661003	\N	\N	\N
-2	1576925106947624960	entry	main.js	int i=0;	\N	0	t	2026-11-30 11:52:50.811043	2026-11-30 11:52:50.811043	\N	\N	\N
-3	1576925106947624960	entry	main.js	int i=0;	\N	0	f	2026-11-30 11:52:50.819992	2026-11-30 11:52:50.819992	\N	\N	\N
-94	1576724927061561344	entry	main.js	#include <stdio.h>\r\n#include <stdlib.h>\r\n#include <assert.h>\r\n\r\n/* \r\n * 功能说明: 创建一个大小为 numsSize 的空动态数组, 成功返回该数组的地址, 失败返回 NULL.\r\n * 参数说明: numsSize 表示要创建的动态数组大小. \r\n * 前提条件: numsSize >= 1\r\n * 特别说明：由于创建的是空动态数组, 其中的数据元素个数为 0, 由调用该函数的程序员自行维护. \r\n */ \r\nint *nums_create(int numsSize) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 销毁一个动态数组 nums.\r\n * 参数说明: nums 为指向动态数组的指针. \r\n * 前提条件: nums != NULL\r\n */ \r\nvoid nums_destroy(int *nums) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 在动态数组 *numsPtr 中的指定位置 pos 插入元素 value, 插入元素后, \r\n *          同时将 *numsCountPtr 的值加 1,若动态数组的大小不够, 会进行2被扩容, 大小会变化。 \r\n * 参数说明: numsPtr 为指向动态数组的指针的指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要增加元素在动态数组 nums 中的下标. \r\n * 前提条件: *nums != NULL && numsCountPtr != NULL && numsSizePtr!= NULL && numsCountPtr != NULL\r\n *           numsSize >= 1 \r\n *           *numsCountPtr >= 0 && *numsCountPtr <= numsSize \r\n *           pos >= 0 && pos <= *numsCountPtr   !!! 注意这里与 nums_remove()不同 \r\n * 特别说明：由于本函数会进行扩容, 在函数中动态数组的地址有可能会改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, *numsPtr 表示指向动态数组的指针. \r\n *           由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数.            \r\n */ \r\nvoid nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr, int pos, int value) {\r\n//请实现函数体    /* 若空间满了, 进行扩容 */ \r\n\t\t\r\n\t\r\n}\r\n\r\n\r\n/* \r\n * 功能说明: 删除动态数组 nums 中的指定位置 pos 的元素, 删除后元素后, 同时将 *numsCountPtr 的\r\n *           值减 1. 正常情况下动态数组的大小不会变化, 若 *numsCountPtr 的值为 *numsSizePtr 的\r\n *           1/2 则将 *numsSizePtr 消减为 *numsCountPtr 的大小, 以释放不用的存储空间. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsSizePtr && numsSizePtr!= NULL && numsCountPtr != NULL \r\n *           *numsSizePtr >= 1 \r\n *           *numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr \r\n *           pos >= 0 && pos < *numsCountPtr    ! 注意这里与 nums_add()不同 \r\n * 特别说明：由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数. \r\n *           此外, 本函数会改变动态数组大小, 那么动态数组的地址也可能改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, 以及指针变量 numsSizePtr \r\n */\r\nvoid nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr , int pos) {\r\n\t//请实现函数体   /*当元素个数为数组大小的一半时消减数组大小 */\r\n\t\t\r\n}\r\n\r\n/*  \r\n * 功能说明: 打印动态数组 nums 中的 所有元素.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;     \r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_print(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素进行排序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_sort(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素反序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_reverse(int *nums, int numsSize, int numsCount) {\r\n  //请实现函数体\r\n\t\r\n} \r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过函数返回值返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n * 特别说明：注意这个函数的前置条件中  numsCount >= 1, 也就是说, 若 numsCount == 0\r\n *           函数的返回值是未知的. \r\n */\r\nint nums_max1(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过 maxPtr 指针返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小; \r\n *           numsCount 为动态数组中元素的个数;\r\n *           maxPtr 为指向函数外部用于存放最大值的变量的指针. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n *           maxPtr != NULL \r\n * 特别说明：同函数 nums_max1(), 设计这个函数主要是为了学会如何通过函数参数\r\n *           向函数外部返回 1 个, 或多个值. \r\n */\r\nvoid nums_max2(int *nums, int numsSize, int numsCount, int *maxPtr) {\r\n\t//请实现函数体\r\n}\r\nint main(int argc, char *argv[]) {\r\n  //请实现函数体，完成上述函数的调用\r\n  return 0;\r\n}\r\n	\N	0	t	2026-11-29 22:21:56.748747	2026-11-29 22:21:56.748747	\N	\N	\N
-95	1576724927061561344	entry	main.js	#include <stdio.h>\r\n#include <stdlib.h>\r\n#include <assert.h>\r\n\r\n/* \r\n * 功能说明: 创建一个大小为 numsSize 的空动态数组, 成功返回该数组的地址, 失败返回 NULL.\r\n * 参数说明: numsSize 表示要创建的动态数组大小. \r\n * 前提条件: numsSize >= 1\r\n * 特别说明：由于创建的是空动态数组, 其中的数据元素个数为 0, 由调用该函数的程序员自行维护. \r\n */ \r\nint *nums_create(int numsSize) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 销毁一个动态数组 nums.\r\n * 参数说明: nums 为指向动态数组的指针. \r\n * 前提条件: nums != NULL\r\n */ \r\nvoid nums_destroy(int *nums) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 在动态数组 *numsPtr 中的指定位置 pos 插入元素 value, 插入元素后, \r\n *          同时将 *numsCountPtr 的值加 1,若动态数组的大小不够, 会进行2被扩容, 大小会变化。 \r\n * 参数说明: numsPtr 为指向动态数组的指针的指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要增加元素在动态数组 nums 中的下标. \r\n * 前提条件: *nums != NULL && numsCountPtr != NULL && numsSizePtr!= NULL && numsCountPtr != NULL\r\n *           numsSize >= 1 \r\n *           *numsCountPtr >= 0 && *numsCountPtr <= numsSize \r\n *           pos >= 0 && pos <= *numsCountPtr   !!! 注意这里与 nums_remove()不同 \r\n * 特别说明：由于本函数会进行扩容, 在函数中动态数组的地址有可能会改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, *numsPtr 表示指向动态数组的指针. \r\n *           由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数.            \r\n */ \r\nvoid nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr, int pos, int value) {\r\n//请实现函数体    /* 若空间满了, 进行扩容 */ \r\n\t\t\r\n\t\r\n}\r\n\r\n\r\n/* \r\n * 功能说明: 删除动态数组 nums 中的指定位置 pos 的元素, 删除后元素后, 同时将 *numsCountPtr 的\r\n *           值减 1. 正常情况下动态数组的大小不会变化, 若 *numsCountPtr 的值为 *numsSizePtr 的\r\n *           1/2 则将 *numsSizePtr 消减为 *numsCountPtr 的大小, 以释放不用的存储空间. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsSizePtr && numsSizePtr!= NULL && numsCountPtr != NULL \r\n *           *numsSizePtr >= 1 \r\n *           *numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr \r\n *           pos >= 0 && pos < *numsCountPtr    ! 注意这里与 nums_add()不同 \r\n * 特别说明：由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数. \r\n *           此外, 本函数会改变动态数组大小, 那么动态数组的地址也可能改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, 以及指针变量 numsSizePtr \r\n */\r\nvoid nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr , int pos) {\r\n\t//请实现函数体   /*当元素个数为数组大小的一半时消减数组大小 */\r\n\t\t\r\n}\r\n\r\n/*  \r\n * 功能说明: 打印动态数组 nums 中的 所有元素.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;     \r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_print(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素进行排序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_sort(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素反序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_reverse(int *nums, int numsSize, int numsCount) {\r\n  //请实现函数体\r\n\t\r\n} \r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过函数返回值返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n * 特别说明：注意这个函数的前置条件中  numsCount >= 1, 也就是说, 若 numsCount == 0\r\n *           函数的返回值是未知的. \r\n */\r\nint nums_max1(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过 maxPtr 指针返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小; \r\n *           numsCount 为动态数组中元素的个数;\r\n *           maxPtr 为指向函数外部用于存放最大值的变量的指针. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n *           maxPtr != NULL \r\n * 特别说明：同函数 nums_max1(), 设计这个函数主要是为了学会如何通过函数参数\r\n *           向函数外部返回 1 个, 或多个值. \r\n */\r\nvoid nums_max2(int *nums, int numsSize, int numsCount, int *maxPtr) {\r\n\t//请实现函数体\r\n}\r\nint main(int argc, char *argv[]) {\r\n  //请实现函数体，完成上述函数的调用\r\n  return 0;\r\n}\r\n	\N	0	f	2026-11-29 22:21:56.766932	2026-11-29 22:21:56.766932	\N	\N	\N
-7533499844845903473	7533499844845896260	entry	main.c	#include <stdio.h>\n#include "utils.h"\n\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\nint main(void)\n{\n    int a, b;\n    scanf("%d %d", &a, &b);\n\n    return 0;\n}\n	[{"start": 9, "end": 9}]	0	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b));"]
-7533499844845907833	7533499844845896260	readonly	utils.h	#ifndef UTILS_H\n#define UTILS_H\n\n// readonly 支撑文件：函数原型声明（学生不可修改，判分以本文件为准）\nint add(int a, int b);\nint mul(int a, int b);\n\n#endif\n	\N	1	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	\N
-7533499844845908988	7533499844845896260	editable	add.c	// editable 文件 add.c：实现两数之和（在槽内填写函数体）\n#include "utils.h"\n\nint add(int a, int b)\n{\n\n}\n	[{"start": 6, "end": 6}]	2	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    return a + b;"]
-7533499844845912673	7533499844845896260	editable	mul.c	// editable 文件 mul.c：实现两数之积（在槽内填写函数体）\n#include "utils.h"\n\nint mul(int a, int b)\n{\n\n}\n	[{"start": 6, "end": 6}]	3	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    return a * b;"]
+COPY public.question_code_file (id, question_id, file_role, file_name, content, editable_slots, sort, is_deleted, create_time, update_time, creator, operator, ref_slots, hidden_lines, hidden_from_student, slots_prefilled) FROM stdin;
+1	1576923241786773504	entry	main.js	int i;	\N	0	f	2026-11-30 11:29:58.661003	2026-11-30 11:29:58.661003	\N	\N	\N	\N	f	f
+2	1576925106947624960	entry	main.js	int i=0;	\N	0	t	2026-11-30 11:52:50.811043	2026-11-30 11:52:50.811043	\N	\N	\N	\N	f	f
+3	1576925106947624960	entry	main.js	int i=0;	\N	0	f	2026-11-30 11:52:50.819992	2026-11-30 11:52:50.819992	\N	\N	\N	\N	f	f
+94	1576724927061561344	entry	main.js	#include <stdio.h>\r\n#include <stdlib.h>\r\n#include <assert.h>\r\n\r\n/* \r\n * 功能说明: 创建一个大小为 numsSize 的空动态数组, 成功返回该数组的地址, 失败返回 NULL.\r\n * 参数说明: numsSize 表示要创建的动态数组大小. \r\n * 前提条件: numsSize >= 1\r\n * 特别说明：由于创建的是空动态数组, 其中的数据元素个数为 0, 由调用该函数的程序员自行维护. \r\n */ \r\nint *nums_create(int numsSize) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 销毁一个动态数组 nums.\r\n * 参数说明: nums 为指向动态数组的指针. \r\n * 前提条件: nums != NULL\r\n */ \r\nvoid nums_destroy(int *nums) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 在动态数组 *numsPtr 中的指定位置 pos 插入元素 value, 插入元素后, \r\n *          同时将 *numsCountPtr 的值加 1,若动态数组的大小不够, 会进行2被扩容, 大小会变化。 \r\n * 参数说明: numsPtr 为指向动态数组的指针的指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要增加元素在动态数组 nums 中的下标. \r\n * 前提条件: *nums != NULL && numsCountPtr != NULL && numsSizePtr!= NULL && numsCountPtr != NULL\r\n *           numsSize >= 1 \r\n *           *numsCountPtr >= 0 && *numsCountPtr <= numsSize \r\n *           pos >= 0 && pos <= *numsCountPtr   !!! 注意这里与 nums_remove()不同 \r\n * 特别说明：由于本函数会进行扩容, 在函数中动态数组的地址有可能会改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, *numsPtr 表示指向动态数组的指针. \r\n *           由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数.            \r\n */ \r\nvoid nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr, int pos, int value) {\r\n//请实现函数体    /* 若空间满了, 进行扩容 */ \r\n\t\t\r\n\t\r\n}\r\n\r\n\r\n/* \r\n * 功能说明: 删除动态数组 nums 中的指定位置 pos 的元素, 删除后元素后, 同时将 *numsCountPtr 的\r\n *           值减 1. 正常情况下动态数组的大小不会变化, 若 *numsCountPtr 的值为 *numsSizePtr 的\r\n *           1/2 则将 *numsSizePtr 消减为 *numsCountPtr 的大小, 以释放不用的存储空间. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsSizePtr && numsSizePtr!= NULL && numsCountPtr != NULL \r\n *           *numsSizePtr >= 1 \r\n *           *numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr \r\n *           pos >= 0 && pos < *numsCountPtr    ! 注意这里与 nums_add()不同 \r\n * 特别说明：由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数. \r\n *           此外, 本函数会改变动态数组大小, 那么动态数组的地址也可能改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, 以及指针变量 numsSizePtr \r\n */\r\nvoid nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr , int pos) {\r\n\t//请实现函数体   /*当元素个数为数组大小的一半时消减数组大小 */\r\n\t\t\r\n}\r\n\r\n/*  \r\n * 功能说明: 打印动态数组 nums 中的 所有元素.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;     \r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_print(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素进行排序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_sort(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素反序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_reverse(int *nums, int numsSize, int numsCount) {\r\n  //请实现函数体\r\n\t\r\n} \r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过函数返回值返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n * 特别说明：注意这个函数的前置条件中  numsCount >= 1, 也就是说, 若 numsCount == 0\r\n *           函数的返回值是未知的. \r\n */\r\nint nums_max1(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过 maxPtr 指针返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小; \r\n *           numsCount 为动态数组中元素的个数;\r\n *           maxPtr 为指向函数外部用于存放最大值的变量的指针. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n *           maxPtr != NULL \r\n * 特别说明：同函数 nums_max1(), 设计这个函数主要是为了学会如何通过函数参数\r\n *           向函数外部返回 1 个, 或多个值. \r\n */\r\nvoid nums_max2(int *nums, int numsSize, int numsCount, int *maxPtr) {\r\n\t//请实现函数体\r\n}\r\nint main(int argc, char *argv[]) {\r\n  //请实现函数体，完成上述函数的调用\r\n  return 0;\r\n}\r\n	\N	0	t	2026-11-29 22:21:56.748747	2026-11-29 22:21:56.748747	\N	\N	\N	\N	f	f
+95	1576724927061561344	entry	main.js	#include <stdio.h>\r\n#include <stdlib.h>\r\n#include <assert.h>\r\n\r\n/* \r\n * 功能说明: 创建一个大小为 numsSize 的空动态数组, 成功返回该数组的地址, 失败返回 NULL.\r\n * 参数说明: numsSize 表示要创建的动态数组大小. \r\n * 前提条件: numsSize >= 1\r\n * 特别说明：由于创建的是空动态数组, 其中的数据元素个数为 0, 由调用该函数的程序员自行维护. \r\n */ \r\nint *nums_create(int numsSize) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 销毁一个动态数组 nums.\r\n * 参数说明: nums 为指向动态数组的指针. \r\n * 前提条件: nums != NULL\r\n */ \r\nvoid nums_destroy(int *nums) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 在动态数组 *numsPtr 中的指定位置 pos 插入元素 value, 插入元素后, \r\n *          同时将 *numsCountPtr 的值加 1,若动态数组的大小不够, 会进行2被扩容, 大小会变化。 \r\n * 参数说明: numsPtr 为指向动态数组的指针的指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要增加元素在动态数组 nums 中的下标. \r\n * 前提条件: *nums != NULL && numsCountPtr != NULL && numsSizePtr!= NULL && numsCountPtr != NULL\r\n *           numsSize >= 1 \r\n *           *numsCountPtr >= 0 && *numsCountPtr <= numsSize \r\n *           pos >= 0 && pos <= *numsCountPtr   !!! 注意这里与 nums_remove()不同 \r\n * 特别说明：由于本函数会进行扩容, 在函数中动态数组的地址有可能会改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, *numsPtr 表示指向动态数组的指针. \r\n *           由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数.            \r\n */ \r\nvoid nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr, int pos, int value) {\r\n//请实现函数体    /* 若空间满了, 进行扩容 */ \r\n\t\t\r\n\t\r\n}\r\n\r\n\r\n/* \r\n * 功能说明: 删除动态数组 nums 中的指定位置 pos 的元素, 删除后元素后, 同时将 *numsCountPtr 的\r\n *           值减 1. 正常情况下动态数组的大小不会变化, 若 *numsCountPtr 的值为 *numsSizePtr 的\r\n *           1/2 则将 *numsSizePtr 消减为 *numsCountPtr 的大小, 以释放不用的存储空间. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsSizePtr && numsSizePtr!= NULL && numsCountPtr != NULL \r\n *           *numsSizePtr >= 1 \r\n *           *numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr \r\n *           pos >= 0 && pos < *numsCountPtr    ! 注意这里与 nums_add()不同 \r\n * 特别说明：由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数. \r\n *           此外, 本函数会改变动态数组大小, 那么动态数组的地址也可能改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, 以及指针变量 numsSizePtr \r\n */\r\nvoid nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr , int pos) {\r\n\t//请实现函数体   /*当元素个数为数组大小的一半时消减数组大小 */\r\n\t\t\r\n}\r\n\r\n/*  \r\n * 功能说明: 打印动态数组 nums 中的 所有元素.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;     \r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_print(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素进行排序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_sort(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素反序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_reverse(int *nums, int numsSize, int numsCount) {\r\n  //请实现函数体\r\n\t\r\n} \r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过函数返回值返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n * 特别说明：注意这个函数的前置条件中  numsCount >= 1, 也就是说, 若 numsCount == 0\r\n *           函数的返回值是未知的. \r\n */\r\nint nums_max1(int *nums, int numsSize, int numsCount) {\r\n\t//请实现函数体\r\n}\r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过 maxPtr 指针返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小; \r\n *           numsCount 为动态数组中元素的个数;\r\n *           maxPtr 为指向函数外部用于存放最大值的变量的指针. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 1 && numsCount <= numsSize \r\n *           maxPtr != NULL \r\n * 特别说明：同函数 nums_max1(), 设计这个函数主要是为了学会如何通过函数参数\r\n *           向函数外部返回 1 个, 或多个值. \r\n */\r\nvoid nums_max2(int *nums, int numsSize, int numsCount, int *maxPtr) {\r\n\t//请实现函数体\r\n}\r\nint main(int argc, char *argv[]) {\r\n  //请实现函数体，完成上述函数的调用\r\n  return 0;\r\n}\r\n	\N	0	f	2026-11-29 22:21:56.766932	2026-11-29 22:21:56.766932	\N	\N	\N	\N	f	f
+7533499844845990002	7533499844845990001	entry	Main.java	import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int a = sc.nextInt(), b = sc.nextInt();\n        Solution s = new Solution();\n        System.out.println(s.add(a, b) + " " + s.mul(a, b));\n    }\n}\n	\N	0	f	2026-12-15 20:22:43.620651	2026-12-15 20:22:43.620651	Z20200814	Z20200814	\N	\N	t	f
+7533499844845990003	7533499844845990001	editable	Solution.java	public class Solution {\n    public int add(int a, int b) {\n        return 0;\n    }\n    public int mul(int a, int b) {\n        return 0;\n    }\n}\n	\N	1	f	2026-12-15 20:22:43.620651	2026-12-15 20:22:43.620651	Z20200814	Z20200814	\N	\N	f	f
+7533499844845908988	7533499844845896260	editable	add.c	// editable 文件 add.c：实现两数之和（在槽内填写函数体）\n#include "utils.h"\n\nint add(int a, int b)\n{\n\n}\n	[{"start": 6, "end": 6}]	2	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    return a + b;"]	\N	f	f
+7533499844845903473	7533499844845896260	entry	main.c	#include <stdio.h>\n#include "utils.h"\n\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\nint main(void)\n{\n    int a, b;\n    scanf("%d %d", &a, &b);\n\n    return 0;\n}\n	[{"start": 9, "end": 9}]	0	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b));"]	\N	f	f
+7533499844845912673	7533499844845896260	editable	mul.c	// editable 文件 mul.c：实现两数之积（在槽内填写函数体）\n#include "utils.h"\n\nint mul(int a, int b)\n{\n\n}\n	[{"start": 6, "end": 6}]	3	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	["    return a * b;"]	\N	f	f
+7533499844845907833	7533499844845896260	readonly	utils.h	#ifndef UTILS_H\n#define UTILS_H\n\n// readonly 支撑文件：函数原型声明（学生不可修改，判分以本文件为准）\nint add(int a, int b);\nint mul(int a, int b);\n\n#endif\n	\N	1	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814	\N	\N	f	f
+5	7533499844845896260	entry	main.c	#include <stdio.h>\n#include "utils.h"\n\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\nint main(void)\n{\n    int a, b;\n    scanf("%d %d", &a, &b);\n\n    return 0;\n}\n	[{"start":9,"end":9}]	0	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814	["    printf(\\"%d %d\\\\n\\", add(a, b), mul(a, b));"]	[{"start":10,"end":12}]	f	f
+6	7533499844845896260	readonly	utils.h	#ifndef UTILS_H\n#define UTILS_H\n\n// readonly 支撑文件：函数原型声明（学生不可修改，判分以本文件为准）\nint add(int a, int b);\nint mul(int a, int b);\n\n#endif\n	\N	1	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814	\N	\N	t	f
+7	7533499844845896260	editable	add.c	// editable 文件 add.c：实现两数之和（在槽内填写函数体）\n#include "utils.h"\n\nint add(int a, int b)\n{\n\n}\n	[{"start":6,"end":6}]	2	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814	["    return a + b;"]	[{"start":1,"end":2}]	f	f
+8	7533499844845896260	editable	mul.c	// editable 文件 mul.c：实现两数之积（在槽内填写函数体）\n#include "utils.h"\n\nint mul(int a, int b)\n{\n    return a * b;\n}\n	[{"start":4,"end":8}]	3	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814	["int mul(int a, int b)\\n{\\n    return a * b;\\n}\\n"]	[{"start":1,"end":3}]	f	t
 \.
 
 
@@ -84674,9 +84819,21 @@ COPY public.question_code_testcase (id, question_id, case_name, input, expected_
 2	14585	样例-基本加法	1 2\n	3\n	1	t	1	f	2026-09-21 13:46:07.506936	2026-09-21 13:46:07.506936	23t	23t
 3	14585	样例-两位数	10 20\n	30\n30\n	1	t	2	f	2026-09-21 13:46:07.506936	2026-09-21 13:46:07.506936	23t	23t
 4	14585	隐藏-负数	-1 5\n	4\n	1	f	3	f	2026-09-21 13:46:07.506936	2026-09-21 13:46:07.506936	23t	23t
-7533499844845917116	7533499844845896260	样例·正数	3 4	7 12	1	t	0	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
-7533499844845921047	7533499844845896260	样例·负数	-2 8	6 -16	1	t	1	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
-7533499844845925028	7533499844845896260	隐藏·大数	100 200	300 20000	1	f	2	f	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
+5	7533499844845990001	样例·正数	3 4	7 12	1	t	0	f	2026-12-15 20:22:43.620651	2026-12-15 20:22:43.620651	Z20200814	Z20200814
+6	7533499844845990001	样例·负数	-2 8	6 -16	1	t	1	f	2026-12-15 20:22:43.620651	2026-12-15 20:22:43.620651	Z20200814	Z20200814
+7	7533499844845990001	隐藏·大数	100 200	300 20000	1	f	2	f	2026-12-15 20:22:43.620651	2026-12-15 20:22:43.620651	Z20200814	Z20200814
+7533499844845917116	7533499844845896260	样例·正数	3 4	7 12	1	t	0	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
+7533499844845921047	7533499844845896260	样例·负数	-2 8	6 -16	1	t	1	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
+7533499844845925028	7533499844845896260	隐藏·大数	100 200	300 20000	1	f	2	t	2026-12-01 20:19:32.865431	2026-12-01 20:19:32.865431	Z20200814	Z20200814
+8	7533499844845896260	样例·正数	3 4	7 12	1	t	0	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814
+9	7533499844845896260	样例·负数	-2 8	6 -16	1	t	1	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814
+10	7533499844845896260	隐藏·大数	100 200	300 20000	1	f	2	f	2026-12-01 20:19:32	2026-12-01 20:19:32	Z20200814	Z20200814
+11	1583090925234688000	样例1	1 2	3	1	t	0	t	2026-12-17 11:58:08.997199	2026-12-17 11:58:08.997199	\N	\N
+12	1583090925234688000	样例2	-5 5	0	1	t	1	t	2026-12-17 11:58:08.997199	2026-12-17 11:58:08.997199	\N	\N
+13	1583090925234688000	隐藏1	100 200	300	2	f	2	t	2026-12-17 11:58:08.997199	2026-12-17 11:58:08.997199	\N	\N
+14	1583091949542445056	用例1	1 2	3	1	t	0	t	2026-12-17 12:02:13.199824	2026-12-17 12:02:13.199824	\N	\N
+15	1583091949542445056	用例2	-5 8	3	1	f	1	t	2026-12-17 12:02:13.199824	2026-12-17 12:02:13.199824	\N	\N
+16	1583091949542445056	用例3	1000000 2000000	3000000	1	f	2	t	2026-12-17 12:02:13.199824	2026-12-17 12:02:13.199824	\N	\N
 \.
 
 
@@ -85378,7 +85535,6 @@ COPY public.question_material (id, category_id, question_name, answer, score, an
 1458114777334288384	17	<p>第1问题：merge函数代码</p>		8.00	<p><img src="http://24.233.1.135:10026/at-user-service/download/subject/resource?resource=/subject/833d29d6-a6c7-47aa-a656-4e613b10fa62/y11d.png" /></p>	javascript	1	23t	2026-01-06 15:07:33	23t	2025-03-06 08:29:09	f	1	\N	\N	\N	\N	0	\N	\N	\N
 1458395415815786496	17	<p><img src="http://24.233.1.135:9000/at-exam/default/12/2023a92dbaf927289c637ce005558966.jpg" width="105" height="105"></p>	\N	5.00	\N	\N	1	23t	2026-01-07 09:42:43	23t	2026-01-07 09:42:43	f	22	\N	\N	\N	\N	0	\N	\N	\N
 1542222747428589568	8	<p><img src="http://ccsu101.gkcns.com:10026/at-user-service/download/subject/resource?resource=/subject/4d9163a2-20d1-4ccf-9d64-d1e335a84815/dd1.png" /></p>		10.00	<p>/* 注意：答案不唯一，参考答案如下： */</p>\n<p>&nbsp;</p>\n<p>#include &lt;stdio.h&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +1分 */</p>\n<p>int main() {&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +1分 */</p>\n<p>&nbsp; for (int i = 1; i &lt;= 9; i++) {&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +2分 */</p>\n<p>&nbsp;&nbsp;&nbsp; for (int j = 1; j &lt;= i; j++) {&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +2分 */</p>\n<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; printf("%d*%d=%d\\t", j, i, i * j);&nbsp;&nbsp; /* +2分 */</p>\n<p>&nbsp;&nbsp;&nbsp; }</p>\n<p>&nbsp;&nbsp;&nbsp; printf("\\n");&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +1分 */</p>\n<p>&nbsp; }</p>\n<p>&nbsp; return 0;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; /* +1分 */</p>\n<p>}</p>	javascript	1	23t	2026-08-26 17:22:36.1	23t	2025-03-11 02:43:31	f	1	\N	\N	\N	\N	0	\N	\N	\N
-7533499844845896260	62	<p>【示例·多文件程序】main.c + add.c + mul.c 协作开发</p><p>本题演示多文件 C 程序题的标准结构：main.c（entry 入口文件，带填空槽）、utils.h（readonly 只读支撑文件）、add.c 与 mul.c（editable，学生实现函数体）。</p><p>任务：① 在 main.c 的空槽处补全输出——读入两个整数后，按「和 积」格式输出（一行，空格分隔）；② 在 add.c、mul.c 的函数体空槽中分别实现加法与乘法。</p><p>评测机制：编译命令为 gcc main.c add.c mul.c——多文件 C 题必须把参与编译链接的 .c 文件名列在题目的「编译参数」中（本题已配置 add.c mul.c）；.h 头文件与各源文件在评测时位于同一工作目录，#include 直接可用。输入为一行两个整数。</p>	#include <stdio.h>\n#include "utils.h"\n\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\nint main(void)\n{\n    int a, b;\n    scanf("%d %d", &a, &b);\n    printf("%d %d\\n", add(a, b), mul(a, b));\n    return 0;\n}\n	10.00	\N	c	1	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	8	\N	\N	\N	\N	0	\N	\N	add.c mul.c
 1576924801493241856	62	<p>C程序</p>		3.00		javascript	1	Z20200814	2026-11-30 11:36:10.522	Z20200814	2025-10-11 11:34:12	t	1	\N	\N	\N	\N	0	\N	\N	\N
 1348981630412394496	10	<p><strong>任务1</strong><strong>：鸡兔同笼问题</strong></p>\n<p>鸡兔同笼问题最早出现在大约1500年前的《孙子算经》中，这是中国古代数学发展史上的一部重要著作。其原文记载为&ldquo;今有雉兔同笼，上有三十五头，下有九十四足，问雉兔各几何&rdquo;，这里的&ldquo;雉&rdquo;指的是野鸡，后来明代数学家程大位在《算法统宗》收录该题时将&ldquo;雉&rdquo;改&ldquo;鸡&rdquo;，于是便有了&ldquo;鸡兔同笼&rdquo;的说法，并沿用至今。</p>\n<p>用现代语言描述就是：现在有鸡和兔子被关在同一个笼子里。从上面数，一共有35个头；从下面数，一共有94只脚。那么，笼子里的鸡和兔子各有多少只呢？</p>		15.00	\N	\N	1	23t	2025-03-11 03:31:24	23t	2026-11-30 19:24:33.801	f	1	\N	\N	\N	\N	0	\N	\N	\N
 1576924817582592000	62	<p>C程序</p>		3.00		javascript	1	Z20200814	2026-11-30 11:36:14.358	Z20200814	2025-10-11 11:34:12	t	1	\N	\N	\N	\N	0	\N	\N	\N
@@ -85390,6 +85546,8 @@ COPY public.question_material (id, category_id, question_name, answer, score, an
 1551705854225551360	62	<p>【示例·文件上传】运行结果和分析</p>	<p>Demo</p>	2.00	\N	\N	1	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	9	\N	\N	\N	\N	0	\N	\N	\N
 1576719852096327680	82	<p class="MsoNormal" align="justify"><span style="font-family: Arial;">请你根据函数设计的规范要求，实现这些函数接口。</span></p>\n<p class="MsoNormal" align="justify">int *nums_create(int numsSize);</p>\n<p class="MsoNormal" align="justify">void nums_destroy(int *nums);</p>\n<p class="MsoNormal" align="justify">void nums_print(int *nums, int numsSize, int numsCount);</p>\n<p class="MsoNormal" align="justify">void nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr,</p>\n<p class="MsoNormal" align="justify">int pos, int value);</p>\n<p class="MsoNormal" align="justify">void nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr ,</p>\n<p class="MsoNormal" align="justify">&nbsp;int pos);</p>\n<p class="MsoNormal" align="justify">void nums_sort(int *nums, int numsSize, int numsCount);</p>\n<p class="MsoNormal" align="justify">void nums_reverse(int *nums, int numsSize, int numsCount);</p>\n<p class="MsoNormal" align="justify">void nums_max(int *nums, int numsSize, int numsCount, int *maxPtr);</p>	\N	90.00	\N	\N	1	Z20050715	2026-11-29 22:01:46.779	Z20050715	2026-11-29 22:21:56.578	f	18	\N	\N	\N	\N	0	\N	\N	\N
 1576724927061561344	82	<p class="MsoNormal" align="justify"><strong><span style="font-family: Arial;">编写测试程序</span></strong></p>\n<p class="MsoNormal" align="justify"><span style="font-family: Arial;">编写一个用于测试以上所有函数的测试程序。</span></p>\n<p>程序代码</p>	#include <stdio.h>\r\n#include <stdlib.h>\r\n#include <assert.h>\r\n\r\n\r\n\r\n/* \r\n * 功能说明: 创建一个大小为 numsSize 的空动态数组, 成功返回该数组的地址, 失败返回 NULL.\r\n * 参数说明: numsSize 表示要创建的动态数组大小. \r\n * 前提条件: numsSize >= 1\r\n * 特别说明：由于创建的是空动态数组, 其中的数据元素个数为 0, 由调用该函数的程序员自行维护. \r\n */ \r\nint *nums_create(int numsSize) {\r\n\tint *ret = NULL;\r\n\tint retSize;\r\n\t\r\n\tassert(numsSize >= 1);\r\n\t\r\n\tretSize = numsSize;\r\n\tret = (int *)calloc(retSize, sizeof(int));\r\n\tif (ret == NULL) return NULL;\r\n\t\r\n\treturn ret;\r\n}\r\n\r\n/* \r\n * 功能说明: 销毁一个动态数组 nums.\r\n * 参数说明: nums 为指向动态数组的指针. \r\n * 前提条件: nums != NULL\r\n */ \r\nvoid nums_destroy(int *nums) {\r\n\tassert(nums != NULL);\r\n\tfree(nums);\r\n\treturn;\r\n}\r\n\r\n/* \r\n * 功能说明: 在动态数组 *numsPtr 中的指定位置 pos 插入元素 value, 插入元素后, 同时\r\n            将 *numsCountPtr 的值加 1, 若动态数组的大小不够, 会进行2被扩容, 大小会变化. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsCountPtr != NULL\r\n *           numsSize >= 1 \r\n *           *numsCountPtr >= 0 && *numsCountPtr <= numsSize \r\n *           pos >= 0 && pos <= *numsCountPtr   !!! 注意这里与 nums_remove()不同 \r\n * 特别说明：由于本函数会进行扩容, 在函数中动态数组的地址有可能会改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, *numsPtr 表示指向动态数组的指针. \r\n *           由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数.            \r\n */ \r\nvoid nums_add(int **numsPtr, int *numsSizePtr, int *numsCountPtr, int pos, int value) {\r\n    int i;\t\r\n\t\r\n\tassert(numsPtr != NULL && numsSizePtr != NULL &&  numsCountPtr != NULL);\r\n\tassert(*numsPtr != NULL);\r\n\tassert(*numsSizePtr >= 1);\r\n\tassert(*numsCountPtr >= 0 && *numsCountPtr <= *numsSizePtr);\r\n\tassert(pos >= 0 && pos <= *numsCountPtr);\r\n\t\r\n\tif (*numsCountPtr == *numsSizePtr) {    /* 若空间满了, 进行扩容 */ \r\n\t\tint *temp = NULL;\r\n\t\t\r\n\t\ttemp = (int *)realloc(*numsPtr, \r\n\t\t    (*numsSizePtr * 2) * sizeof(int));\r\n\t\tif (temp == NULL) {\r\n\t\t\tperror("realloc failed in nums_add()");\r\n\t\t\texit(EXIT_FAILURE);\r\n\t\t}\r\n\t\t\r\n\t\t*numsPtr = temp;                 /* 把扩容后的地址记录在 *numsPtr 中, 注意有可能与原先的地址不一样 */\r\n\t\t*numsSizePtr *= 2;               /* 动态数组的容量扩大2倍 */\r\n\t}\r\n\t\r\n\tfor (i = *numsCountPtr; i > pos; i--) {  /* 从后向前把每个元素向后挪动一个位置, 以把 pos 位置空出来 */ \r\n\t\t(*numsPtr)[i] = (*numsPtr)[i-1]; \r\n\t}\r\n\t\r\n\t(*numsPtr)[pos] = value;\r\n\t\r\n\t(*numsCountPtr) ++;      /* or  *numsCountPtr += 1;  */\r\n \treturn;\r\n}\r\n\r\n\r\n/* \r\n * 功能说明: 删除动态数组 nums 中的指定位置 pos 的元素, 删除后元素后, 同时将 *numsCountPtr 的\r\n *           值减 1. 正常情况下动态数组的大小不会变化, 若 *numsCountPtr 的值为 *numsSizePtr 的\r\n *           1/2 则将 *numsSizePtr 消减为 *numsSizePtr 的大小, 以释放不用的存储空间. \r\n * 参数说明: numsPtr 为指向动态数组的指针指针;\r\n *           numsSizePtr 为指针变量,其指向函数外部记录动态数组大小的变量; \r\n *           numsCountPtr 为指针变量,其指向函数外部记录动态数组元素个数的变量;\r\n *           pos 为要删除元素在动态数组 nums 中的下标. \r\n * 前提条件: nums != NULL && numsSizePtr && numsCountPtr != NULL \r\n *           *numsSizePtr >= 1 \r\n *           *numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr \r\n *           pos >= 0 && pos < *numsCountPtr    ! 注意这里与 nums_add()不同 \r\n * 特别说明：由于本函数会改变动态数组中数据元素的个数, 为有效记录数据元素的个数, 因此需要\r\n *           向本函数传递指针变量 numsCountPtr, 以便把新的数据元素个数值传出函数. \r\n *           此外, 本函数会改变动态数组大小, 那么动态数组的地址也可能改变, 因此需要向本函数\r\n *           传递二级指针变量 numsPtr, 以及指针变量 numsSizePtr \r\n */\r\nvoid nums_remove(int **numsPtr, int *numsSizePtr, int *numsCountPtr , int pos) {\r\n\tint i;\r\n\r\n\tassert(numsPtr != NULL && numsSizePtr != NULL &&  numsCountPtr != NULL);\r\n\tassert(*numsPtr != NULL);\r\n\tassert(*numsSizePtr >= 1);\r\n\tassert(*numsCountPtr >= 1 && *numsCountPtr <= *numsSizePtr);\r\n\tassert(pos >= 0 && pos < *numsCountPtr);\r\n\t\t\r\n\tfor (i = pos; i < *numsCountPtr - 1; i++) {\r\n\t\t(*numsPtr)[i] = (*numsPtr)[i+1];\r\n\t}\r\n\t\r\n\t*numsCountPtr -= 1; \r\n\t\r\n\tif (*numsCountPtr * 2 == *numsSizePtr) {   /*当元素个数为数组大小的一半时消减数组大小 */\r\n\t\tint *temp = NULL;\r\n\t\ttemp = (int *)realloc(*numsPtr, *numsCountPtr * sizeof(int));\r\n\t\tif (temp == NULL) {\r\n\t\t\tperror("realloc failed in nums_remove()");\r\n\t\t\texit(EXIT_FAILURE);\r\n\t\t}\r\n\t\t\r\n\t\t*numsPtr = temp;\r\n\t\t*numsSizePtr = *numsCountPtr;\r\n\t}\r\n\t\r\n\treturn;\r\n}\r\n\r\n/*  \r\n * 功能说明: 打印动态数组 nums 中的 所有元素.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;     \r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_print(int *nums, int numsSize, int numsCount) {\r\n\tint i;\r\n\t\r\n\tassert(nums != NULL);\r\n\tassert(numsSize >= 1);\r\n\tassert(numsCount >= 0 && numsCount <= numsSize);\r\n\t\r\n\tfor (i = 0; i < numsCount; i++) {\r\n\t\tprintf("%d ", nums[i]);\r\n\t}\r\n\tprintf("\\n");\r\n\t\r\n\treturn;\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素进行排序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_sort(int *nums, int numsSize, int numsCount) {\r\n\tint i, j;\r\n\t\r\n\tassert(nums != NULL);\r\n\tassert(numsSize >= 1);\r\n\tassert(numsCount >= 0 && numsCount <= numsSize);\r\n\t\r\n\tfor (i = 0; i < numsCount - 1; i++) {\r\n\t\tfor (j = 0; j < numsCount - 1 - i; j++) {\r\n\t\t\tif (nums[j] > nums[j+1]) {\r\n\t\t\t\tint temp = nums[j];\r\n\t\t\t\tnums[j] = nums[j+1];\r\n\t\t\t\tnums[j+1] = temp;\r\n\t\t\t}\r\n\t\t}\r\n\t} \r\n\t\r\n\treturn;\r\n}\r\n\r\n/* \r\n * 功能说明: 对动态数组 nums 中的 所有元素反序.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数.\r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n */ \r\nvoid nums_reverse(int *nums, int numsSize, int numsCount) {\r\n    int left, right;\r\n\t\r\n\tassert(nums != NULL);\r\n\tassert(numsSize >= 1);\r\n\tassert(numsCount >= 0 && numsCount <= numsSize);\r\n\t\r\n\tleft = 0, right = numsCount - 1;\r\n\twhile (left < right) {\r\n\t\tint temp = nums[left];\r\n\t\tnums[left] = nums[right];\r\n\t\tnums[right] = temp;\r\n\t\tleft++, right--; \r\n\t} \r\n\t\r\n\treturn;\r\n} \r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过函数返回值返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小;\r\n *           numsCount 为动态数组中元素的个数. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n * 特别说明：注意这个函数的前置条件中  numsCount >= 1, 也就是说, 若 numsCount == 0\r\n *           函数的返回值是未知的. \r\n */\r\nint nums_max1(int *nums, int numsSize, int numsCount) {\r\n\tint i, max;\r\n\t\r\n\tassert(nums != NULL);\r\n\tassert(numsSize >= 1);\r\n\tassert(numsCount >= 0 && numsCount <= numsSize);\r\n\t\r\n\tmax = nums[0];\r\n\tfor (i = 1; i < numsCount; i++) {\r\n\t\tif (max < nums[i]) max = nums[i];\r\n\t}\r\n\t\r\n\treturn max;\r\n}\r\n\r\n/* \r\n * 功能说明: 找到对动态数组 nums 中的 最大元素, 并通过 maxPtr 指针返回该最大值.\r\n *           注意, 本函数要正常运行，必须满足 numsCount >= 1 的条件.\r\n * 参数说明: nums 为指向动态数组的指针;\r\n *           numsSize 为动态数组的大小; \r\n *           numsCount 为动态数组中元素的个数;\r\n *           maxPtr 为指向函数外部用于存放最大值的变量的指针. \r\n * 前提条件: nums != NULL\r\n *           numsSize >= 1\r\n *           numsCount >= 0 && numsCount <= numsSize \r\n *           maxPtr != NULL \r\n * 特别说明：同函数 nums_max1(), 设计这个函数主要是为了让学生学会如何通过函数参数\r\n *           向函数外部返回 1 个, 或多个值. \r\n */\r\nvoid nums_max2(int *nums, int numsSize, int numsCount, int *maxPtr) {\r\n\tint i;\r\n\t\r\n\tassert(nums != NULL);\r\n\tassert(numsSize >= 1);\r\n\tassert(numsCount >= 0 && numsCount <= numsSize);\r\n\tassert(maxPtr != NULL);\r\n\t\r\n\t*maxPtr = nums[0];\r\n\tfor (i = 1; i < numsCount; i++) {\r\n\t\tif (*maxPtr  < nums[i]) *maxPtr = nums[i];\r\n\t}\r\n\t\r\n\treturn;\r\n}\r\n\r\n\r\n\r\nint main(int argc, char *argv[]) {\r\n\tint *a = NULL;\r\n\tint aSize;\r\n\tint aCount; \r\n\tint pos;\r\n\t\r\n\taCount = 0;\r\n\taSize = 0;\r\n\ta = nums_create(aSize);                 /* 创建动态数组 */\r\n\tif (a == NULL) {\r\n\t\tperror("nums_create failed in main()");\r\n\t\texit(EXIT_FAILURE);\r\n\t}\r\n\t\r\n\tprintf("Please input some int data (end with -1) :\\n");\r\n\twhile (1) {\r\n\t\tint num;\r\n\t\t\r\n\t\tscanf("%d", &num);\r\n\t\tif (num == -1) break;\r\n\t\t\r\n\t\tnums_add(&a, &aSize, &aCount, aCount, num);  /* 把输入的元素插入到动态数组的最后面 */\r\n\t}\r\n\t\r\n\tprintf("\\nNow, the elements in array :\\n");\r\n\tnums_print(a, aSize, aCount);                     /* 打印动态数组 */  \r\n\t\r\n\tprintf("\\nReversing...:\\n");\r\n\tnums_reverse(a, aSize, aCount);                   /* 反序动态数组 */ \r\n\tnums_print(a, aSize, aCount);                        \r\n\t\r\n\tprintf("\\nSorting...\\n");\t\r\n\tnums_sort(a, aSize, aCount);                      /* 排序动态数组 */ \r\n\tnums_print(a, aSize, aCount);\r\n\t\r\n\tdo {\r\n\t\tprintf("\\nPlease input a position for removeing element: ");\r\n\t    scanf("%d", &pos);\r\n\t} while (pos < 0);\r\n\t\r\n    if (pos < aCount) {\r\n    \tprintf("Remove the element at positon %d, that is, %d.\\n", pos, a[pos]);\r\n\t    nums_remove(&a, &aSize, &aCount, pos);       /* 删除数组中pos号位置元素 */ \r\n\t    nums_print(a, aSize, aCount);     \t\r\n\t} else {\r\n\t\tprintf("%d is not a valid position.\\n", pos);\r\n\t}\r\n\t\r\n\tprintf("\\nAdd value 100 at the last of array\\n");\r\n\tnums_add(&a, &aSize, &aCount, aCount, 100);    /* 在数组的最后插入100  */ \r\n\tnums_print(a, aSize, aCount);\r\n\t\r\n\tprintf("\\nAdd value 200 at the last of array\\n");\r\n\tnums_add(&a, &aSize, &aCount, aCount, 200);    /* 在数组的最后插入200  */\r\n\tnums_print(a, aSize, aCount);\t\r\n\t\r\n\tprintf("\\nAdd value 200 at the first of array\\n");\r\n\tnums_add(&a, &aSize, &aCount, 0, 200);         /* 在数组的前面插入200  */\r\n\tnums_print(a, aSize, aCount);\r\n\t\r\n\tif (aCount >= 1) {\r\n\t\tint max;\r\n\t\tprintf("\\nThe max element is : %d, using nums_max1()\\n", nums_max1(a, aSize, aCount));  /* 查找最大值 */ \r\n\t\t\r\n\t\tnums_max2(a, aSize, aCount, &max);\r\n\t\tprintf("The max element is : %d, using nums_max2()\\n", max);                            /* 查找最大值 */ \r\n\t} else {\r\n\t\tprintf("\\nNo max element\\n");\r\n\t}\r\n\t\r\n\tprintf("\\nOK, All the tasks are done successfully!");\r\n\tnums_destroy(a);         /* 销毁动态数组 */                          \r\n\treturn 0;\r\n}	62.00		c	1	Z20050715	2026-11-29 22:21:56.746	Z20050715	2026-11-29 22:21:56.746	f	9	\N	\N	\N	\N	0	\N	\N	\N
+7533499844845990001	62	<p>【E2E·隐藏入口】Main.java 由系统提供，学生只写 Solution.java</p><p>读入两个整数 a b，输出「和 积」（一行，空格分隔）。</p>	import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int a = sc.nextInt(), b = sc.nextInt();\n        Solution s = new Solution();\n        System.out.println(s.add(a, b) + " " + s.mul(a, b));\n    }\n}\n	10.00		java	1	Z20200814	2026-12-15 20:22:43.620651	Z20200814	2026-12-15 20:22:43.620651	f	99	\N	\N	\N	\N	0	\N	\N	\N
+7533499844845896260	62	<p>【示例·多文件程序】main.c + add.c + mul.c 协作开发</p><p>本题演示多文件 C 程序题的标准结构：main.c（entry 入口文件，带填空槽）、utils.h（readonly 只读支撑文件）、add.c 与 mul.c（editable，学生实现函数体）。</p><p>任务：① 在 main.c 的空槽处补全输出——读入两个整数后，按「和 积」格式输出（一行，空格分隔）；② 在 add.c、mul.c 的函数体空槽中分别实现加法与乘法。</p><p>评测机制：编译命令为 gcc main.c add.c mul.c——多文件 C 题必须把参与编译链接的 .c 文件名列在题目的「编译参数」中（本题已配置 add.c mul.c）；.h 头文件与各源文件在评测时位于同一工作目录，#include 直接可用。输入为一行两个整数。</p>	#include <stdio.h>\n#include "utils.h"\n\n// 入口文件 main.c：读入两个整数，输出「和 积」（一行，空格分隔）\nint main(void)\n{\n    int a, b;\n    scanf("%d %d", &a, &b);\n    printf("%d %d\\n", add(a, b), mul(a, b));\n    return 0;\n}	10.00		c	1	Z20200814	2026-12-01 20:19:32.865431	admin	2026-12-15 20:35:24.291	f	8	\N	\N	\N	\N	0	\N	\N	add.c mul.c
 \.
 
 
@@ -89272,22 +89430,6 @@ COPY public.question_option (id, question_choices_id, option_name, option_conten
 24913	1457423992548888576	B	<p>w = 1</p>	anonymousUser	2026-01-04 17:22:37	anonymousUser	2026-01-04 17:22:37	f	2
 24914	1457423992548888576	C	<p>w !=0</p>	anonymousUser	2026-01-04 17:22:37	anonymousUser	2026-01-04 17:22:37	f	3
 24915	1457423992548888576	D	<p>w ==0</p>	anonymousUser	2026-01-04 17:22:37	anonymousUser	2026-01-04 17:22:37	f	4
-24916	1457692257468682240	A	<p>执行一个C语言编写的源程序</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1
-24917	1457692257468682240	B	<p>把C源程序翻译成ASCII码</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2
-24918	1457692257468682240	C	<p>把C源程序翻译成机器代码</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3
-24919	1457692257468682240	D	<p>把C源程序与系统提供的库函数组合成一个二进制执行文件</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	4
-24920	1457692257808420864	A	<p>C程序在运行过程中所有计算都以十进制方式进行</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1
-24921	1457692257808420864	B	<p>C程序在运行过程中所有计算都以二进制方式进行</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2
-24922	1457692257808420864	C	<p>所有C程序都需要编译链接无误后才能运行</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3
-24923	1457692257808420864	D	<p>C程序中字符变量存放的是字符的ASCII值</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	4
-24924	1457692258122993664	A	<p>.c</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1
-24925	1457692258122993664	B	<p>.exe</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2
-24926	1457692258122993664	C	<p>.obj</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3
-24927	1457692258122993664	D	<p>.cp</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	4
-24928	1457692258441760768	A	<p>书写风格良好的程序执行效率高</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1
-24929	1457692258441760768	B	<p>书写风格良好的程序易读性好</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2
-24930	1457692258441760768	C	<p>C程序可以在一行上写多条语句</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3
-24931	1457692258441760768	D	<p>C程序允许将一条语句分写在多行上</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	4
 24932	1457692258764722176	A	<p>标识符可全部由数字组成</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	1
 24933	1457692258764722176	B	<p>标识符可全部由下划线组成</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	2
 24934	1457692258764722176	C	<p>标识符可全部由小写字母组成</p>	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	3
@@ -89743,6 +89885,22 @@ COPY public.question_option (id, question_choices_id, option_name, option_conten
 7533504571423891732	7533504571423858289	B	<p>char</p>	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	2
 7533504571423899202	7533504571423858289	C	<p>float</p>	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	3
 7533504571423903452	7533504571423858289	D	<p>string</p>	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	4
+25536	1457692258122993664	A	<p>.c</p>	23t	2026-12-17 13:42:39.429	23t	2026-01-05 11:08:37	f	1
+25537	1457692258122993664	B	<p>.exe</p>	23t	2026-12-17 13:42:39.429	23t	2026-01-05 11:08:37	f	2
+25538	1457692258122993664	C	<p>.obj</p>	23t	2026-12-17 13:42:39.429	23t	2026-01-05 11:08:37	f	3
+25539	1457692258122993664	D	<p>.cp</p>	23t	2026-12-17 13:42:39.429	23t	2026-01-05 11:08:37	f	4
+25540	1457692258441760768	A	<p>书写风格良好的程序执行效率高</p>	23t	2026-12-17 13:42:39.446	23t	2026-01-05 11:08:37	f	1
+25541	1457692258441760768	B	<p>书写风格良好的程序易读性好</p>	23t	2026-12-17 13:42:39.446	23t	2026-01-05 11:08:37	f	2
+25542	1457692258441760768	C	<p>C程序可以在一行上写多条语句</p>	23t	2026-12-17 13:42:39.446	23t	2026-01-05 11:08:37	f	3
+25543	1457692258441760768	D	<p>C程序允许将一条语句分写在多行上</p>	23t	2026-12-17 13:42:39.446	23t	2026-01-05 11:08:37	f	4
+25632	1457692257468682240	A	<p>执行一个C语言编写的源程序</p>	23t	2026-12-17 14:07:54.596	23t	2026-01-05 11:08:37	f	1
+25633	1457692257468682240	B	<p>把C源程序翻译成ASCII码</p>	23t	2026-12-17 14:07:54.596	23t	2026-01-05 11:08:37	f	2
+25634	1457692257468682240	C	<p>把C源程序翻译成机器代码</p>	23t	2026-12-17 14:07:54.596	23t	2026-01-05 11:08:37	f	3
+25635	1457692257468682240	D	<p>把C源程序与系统提供的库函数组合成一个二进制执行文件</p>	23t	2026-12-17 14:07:54.596	23t	2026-01-05 11:08:37	f	4
+25636	1457692257808420864	A	<p>C程序在运行过程中所有计算都以十进制方式进行</p>	23t	2026-12-17 14:07:54.626	23t	2026-01-05 11:08:37	f	1
+25637	1457692257808420864	B	<p>C程序在运行过程中所有计算都以二进制方式进行</p>	23t	2026-12-17 14:07:54.626	23t	2026-01-05 11:08:37	f	2
+25638	1457692257808420864	C	<p>所有C程序都需要编译链接无误后才能运行</p>	23t	2026-12-17 14:07:54.626	23t	2026-01-05 11:08:37	f	3
+25639	1457692257808420864	D	<p>C程序中字符变量存放的是字符的ASCII值</p>	23t	2026-12-17 14:07:54.626	23t	2026-01-05 11:08:37	f	4
 \.
 
 
@@ -92155,13 +92313,12 @@ COPY public.questions (id, creator, create_time, operator, update_time, is_delet
 14251	Z20200814	2025-11-28 11:11:07	Z20200814	2025-11-28 11:11:07	f	1	41	1443922147562098688	2	1409954229434585088	\N	2	1409954229434585088	1	\N	\N
 14252	Z20200814	2025-11-28 11:11:07	Z20200814	2025-11-28 11:11:07	f	1	41	1443922147604041728	3	1409954229434585088	\N	2	1409954229434585088	1	\N	\N
 14257	23t	2025-11-28 11:36:49	23t	2025-11-28 11:36:49	f	1	41	1443928616424574976	1	1409954229380059136	\N	2	1409954229380059136	1	\N	\N
-14366	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692257468682240	1	\N	\N	\N	\N	0	\N	\N
-14367	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692257808420864	2	\N	\N	\N	\N	0	\N	\N
-14368	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692258122993664	3	\N	\N	\N	\N	0	\N	\N
-14369	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692258441760768	4	\N	\N	\N	\N	0	\N	\N
 14370	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692258764722176	5	\N	\N	\N	\N	0	\N	\N
 14371	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692259070906368	6	\N	\N	\N	\N	0	\N	\N
 14372	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692259280621568	7	\N	\N	\N	\N	0	\N	\N
+14369	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	0	79	1457692258441760768	4	\N	\N	\N	\N	0		\N
+14367	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	0	79	1457692257808420864	2	\N	\N	\N	\N	0		\N
+14368	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	0	79	1457692258122993664	3	\N	\N	\N	\N	0		\N
 14373	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692259477753856	8	\N	\N	\N	\N	0	\N	\N
 14374	anonymousUser	2026-01-05 11:08:37	anonymousUser	2026-01-05 11:08:37	f	0	79	1457692259901378560	9	\N	\N	\N	\N	0	\N	\N
 14375	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	0	79	1457692260123676672	10	\N	\N	\N	\N	0	\N	\N
@@ -92426,10 +92583,18 @@ COPY public.questions (id, creator, create_time, operator, update_time, is_delet
 14651	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	4	62	7533504571423867489	7	\N	\N	\N	\N	0	\N	\N
 14220	Z20200814	2025-10-11 11:34:12	Z20200814	2025-10-11 11:34:12	f	5	62	1426533340340686848	8	\N	\N	1	\N	1	\N	\N
 14641	Z20200814	2026-11-30 11:29:58.661	Z20200814	2026-11-30 11:29:58.661	f	6	62	1576923241786773504	11	\N	\N	\N	\N	0	\N	\N
-14652	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	6	62	7533499844845896260	13	\N	\N	\N	\N	0	\N	\N
 14653	Z20200814	2026-12-01 20:19:32.865431	Z20200814	2026-12-01 20:19:32.865431	f	7	62	1551705854225551360	14	\N	\N	\N	\N	1	\N	\N
 14637	Z20200814	2026-11-26 16:25:34.402948	Z20200814	2026-11-26 16:25:34.402948	f	8	62	1769078400000000001	15	\N	\N	\N	\N	0	\N	\N
 14638	Z20200814	2026-11-27 08:16:12.454123	Z20200814	2026-11-27 08:16:12.454123	f	8	62	1769078400000000002	16	\N	\N	\N	\N	0	\N	\N
+14654	Z20200814	2026-12-15 20:22:43.620651	Z20200814	2026-12-15 20:22:43.620651	f	6	62	7533499844845990001	99	\N	\N	\N	\N	0	\N	\N
+14652	Z20200814	2026-12-01 20:19:32.865	admin	2026-12-01 20:19:32.865	f	6	62	7533499844845896260	8	\N	\N	\N	\N	0	\N	\N
+14655	23t	2026-12-16 19:35:38.916	23t	2026-12-16 19:35:38.916	t	0	63	1582843670653177856	2	\N	33	\N	\N	0	\N	\N
+14656	23t	2026-12-16 19:35:38.961	23t	2026-12-16 19:35:38.961	t	0	63	1582843670900641792	3	\N	33	\N	\N	0	\N	\N
+14657	23t	2026-12-16 19:38:05.579	23t	2026-12-16 19:38:05.579	t	0	63	1582844285856911360	4	\N	\N	\N	\N	0	\N	\N
+14658	23t	2026-12-16 19:38:05.6	23t	2026-12-16 19:38:05.6	t	0	63	1582844285944991744	5	\N	\N	\N	\N	0	\N	\N
+14659	23t	2026-12-17 11:58:09.005	23t	2026-12-17 11:58:09.005	t	6	63	1583090925234688000	6	\N	\N	\N	\N	0	\N	\N
+14660	23t	2026-12-17 12:02:13.2	23t	2026-12-17 12:02:13.2	t	6	63	1583091949542445056	7	\N	\N	\N	\N	0	\N	\N
+14366	anonymousUser	2026-01-05 11:08:37	23t	2026-01-05 11:08:37	f	0	79	1457692257468682240	1	\N	\N	\N	\N	0		\N
 \.
 
 
@@ -97987,14 +98152,14 @@ COPY public.sys_attachment_group (id, group_name, group_code, url_expire, creato
 COPY public.sys_config (id, config_key, config_value, config_desc, creator, create_time, operator, update_time, is_deleted) FROM stdin;
 3	sys_web_name	达课 (Dake)-学生端	web 首页网站名称	admin	2023-02-21 22:01:24	admin	2026-04-10 10:25:22	f
 4	sys_avatar	Dake	系统 LOGO	admin	2023-02-21 22:01:53	admin	2026-04-10 10:27:15	f
-6	sys_admin_sub_title	Dake - Engineering Education Accreditation Platform	admin 后台副标题	admin	2023-02-21 22:02:29	admin	2026-04-10 10:25:22	f
 12	sys_web_sub_title_two	演示考试、练习、刷题、在线学习等功能	web 网站首页副标题	admin	2023-02-21 23:03:19	admin	2023-02-21 23:03:19	f
 13	sys_web_copyright	湘ICP备17022515号	网站 Copyright	admin	2023-02-22 20:54:38	admin	2026-04-10 19:36:33	f
 15	sys_file_preview_url	http://127.0.0.1:8012/onlinePreview?url=	附件在线预览地址	admin	2023-06-27 22:36:38	admin	2023-06-27 22:36:38	f
 16	sys_web_show_banner	false		admin	2023-02-22 20:54:38	admin	2023-02-22 20:54:38	f
-5	sys_admin_main_title	达课 · 工程教育认证数智平台	admin 后台主标题	admin	2023-02-21 22:02:16	admin	2026-11-10 21:59:46.74704	f
 10	sys_web_main_title	达证通	web 网站首页主标题	admin	2023-02-21 23:02:27	admin	2026-11-10 21:59:46.74704	f
-11	sys_web_sub_title_one	达课 · 工程教育认证数智平台	web 网站首页副标题	admin	2023-02-21 23:02:51	admin	2026-11-10 21:59:46.74704	f
+5	sys_admin_main_title	达课 · 工程教育认证数智平台	admin 后台主标题	admin	2023-02-21 22:02:16	admin	2026-12-04 12:08:53.729595	f
+6	sys_admin_sub_title	Dake - Engineering Education Accreditation Platform	admin 后台副标题	admin	2023-02-21 22:02:29	admin	2026-12-04 12:09:51.786123	f
+11	sys_web_sub_title_one	达课 · 工程教育认证数智平台	web 网站首页副标题	admin	2023-02-21 23:02:51	admin	2026-12-04 12:08:53.729595	f
 \.
 
 
@@ -98148,12 +98313,12 @@ COPY public.sys_news (id, title, location, status, creator, create_time, operato
 
 COPY public.sys_role (id, role_name, role_code, role_desc, is_default, status, creator, create_time, operator, update_time, is_deleted) FROM stdin;
 2	预览角色	role_preview	只有查看权限	f	1	admin	2026-06-06 16:57:32	admin	2026-06-06 16:57:32	f
-5	教师	role_teacher		t	1	admin	2026-06-06 16:56:59	admin	2026-06-06 16:56:59	f
 6	学生	role_student		t	1	admin	2025-02-14 02:15:15	admin	2025-02-14 02:15:15	f
 9	专业负责人	role_major_charge		f	1	admin	2026-06-06 16:56:34	admin	2026-06-06 16:56:34	f
 10	院系管理员	role_college_charge	按 college_id 限定数据范围	f	0	admin	2026-07-07 16:13:45.932005	admin	2026-07-07 16:13:45.932005	f
 1	超级管理员	role_admin	超级管理员	f	1	admin	2026-08-31 11:38:57.131	admin	2026-08-31 11:38:57.131	f
 8	课程负责人	role_course_charge		f	1	admin	2026-09-11 11:54:32.526	admin	2026-09-11 11:54:32.526	f
+5	教师	role_teacher		f	1	admin	2026-06-06 16:56:59	admin	2026-12-02 23:57:37.134129	f
 \.
 
 
@@ -98486,6 +98651,10 @@ V51	退役明细行 goal_id 列（分配事实自 V50 起唯一存映射表，�
 V52	教学班班级助教配置	V52__class_assistant.sql	migration	2026-11-05 22:32:43.462294
 V53	班级助教权限矩阵 permissions 列	V53__assistant_permissions.sql	claude-e2e	2026-11-17 09:14:41.240144
 V54	实验环境题（题型8）：question_desktop/关卡/镜像注册表 + 菜单	V54__desktop_lab.sql	migration	2026-11-23 22:23:04.850695
+V55	sys_user.phone 部分索引（手机号登录链 findUserByPhone）	V55__sys_user_phone_index.sql	migration	2026-12-07 20:07:01.090986
+V56	品牌三键 sys_config 幂等对齐（存量库换新品牌口径）	V56__brand_sysconfig.sql	migration	2026-12-08 14:29:43.677223
+V57	代码题文件学生视图精简：隐藏行/整文件隐藏/预填槽	V57__code_file_hidden_lines.sql	migration	2026-12-15 19:46:18.607988
+V58	答题保存事件日志表 exam_answer_save_log（保存/提交轨迹，教师侧排查只读）	V58__exam_answer_save_log.sql	migration	2026-12-18 14:40:42.686565
 \.
 
 
@@ -100465,9 +100634,6 @@ COPY public.sys_teacher_profile (id, user_id, teacher_code, title, id_card, addr
 COPY public.sys_user (id, identifier, name, phone, avatar_id, email, born, status, user_type, gender, college_id, class_id, user_desc, parent_uid, street, county, city, province, login_time, lock_time, wechat, signature, family_role, creator, create_time, operator, update_time, is_deleted, avatar_url, remark, api_used_count) FROM stdin;
 1429	B20240706213	胡昌飞	\N	\N	\N	\N	0	STUDENT	0	\N	32	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	admin	2026-09-01 14:53:22.99	admin	2026-09-01 14:53:22.99	f		\N	\N
 1430	B20240302604	宋帅邦	\N	\N	\N	\N	0	STUDENT	0	\N	32	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	admin	2026-09-01 14:53:23.108	admin	2026-09-01 14:53:23.108	f		\N	\N
-166	B20200203113	张锟	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 01:47:22	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
-167	B20220101120	尹佳微	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 10:08:30	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
-168	B20220101512	陈茂恒	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 09:36:25	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
 169	B20220101619	杨晴	\N	\N	\N	\N	0	STUDENT	1	\N	6	\N	\N	\N	\N	\N	\N	2025-12-22 12:41:20	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
 170	B20220102211	王子豪	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 08:15:31	\N	\N	\N	\N	admin	2025-09-18 15:55:06	admin	2026-03-02 18:53:56	f	\N	\N	\N
 171	B20220102225	蔡博豪	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-25 17:01:15	\N	\N	\N	\N	admin	2025-09-18 15:55:06	admin	2026-03-02 18:53:56	f	\N	\N	\N
@@ -100515,13 +100681,14 @@ COPY public.sys_user (id, identifier, name, phone, avatar_id, email, born, statu
 214	B20230302312	殷杰	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 00:52:30	\N	\N	\N	\N	admin	2025-09-18 15:56:15	admin	2026-03-02 18:53:56	f	\N	\N	\N
 216	B20230302314	杨勇	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-10 15:49:33	\N	\N	\N	\N	admin	2025-09-18 15:56:16	admin	2026-03-02 18:53:56	f	\N	\N	\N
 217	B20230302315	邹家有	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 12:40:48	\N	\N	\N	\N	admin	2025-09-18 15:56:16	admin	2026-03-02 18:53:56	f	\N	\N	\N
-165	B20200101101	王卫稳	\N	\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2026-09-11 14:07:33.428	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
 1431	B20240302621	伍桂林	\N	\N	\N	\N	0	STUDENT	0	\N	32	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	admin	2026-09-01 14:53:23.22	admin	2026-09-01 14:53:23.22	f		\N	\N
 177	B20220905220	周凤	\N	\N	\N	\N	0	STUDENT	1	\N	6	\N	\N	\N	\N	\N	\N	2026-08-26 16:28:15.846	\N	\N	\N	\N	admin	2025-09-18 15:55:07	admin	2026-03-02 18:53:56	f	\N	\N	\N
 218	B20230302316	宁硕伦	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 11:22:24	\N	\N	\N	\N	admin	2025-09-18 15:56:16	admin	2026-03-02 18:53:56	f	\N	\N	\N
 219	B20230302317	谭嘉骏	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 10:53:28	\N	\N	\N	\N	admin	2025-09-18 15:56:16	admin	2026-03-02 18:53:56	f	\N	\N	\N
 220	B20230302318	王刚	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 13:28:54	\N	\N	\N	\N	admin	2025-09-18 15:56:17	admin	2026-03-02 18:53:56	f	\N	\N	\N
 221	B20230302319	戴文洋	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 13:27:22	\N	\N	\N	\N	admin	2025-09-18 15:56:17	admin	2026-03-02 18:53:56	f	\N	\N	\N
+166	B20200203113	张锟		\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 01:47:22	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
+168	B20220101512	陈茂恒		\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 09:36:25	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
 222	B20230302320	毛启亮	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 10:05:44	\N	\N	\N	\N	admin	2025-09-18 15:56:17	admin	2026-03-02 18:53:56	f	\N	\N	\N
 223	B20230302321	程诚	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 12:11:56	\N	\N	\N	\N	admin	2025-09-18 15:56:17	admin	2026-03-02 18:53:56	f	\N	\N	\N
 224	B20230302322	申高年	\N	\N	\N	\N	0	STUDENT	0	\N	8	\N	\N	\N	\N	\N	\N	2025-12-26 07:59:18	\N	\N	\N	\N	admin	2025-09-18 15:56:17	admin	2026-03-02 18:53:56	f	\N	\N	\N
@@ -102397,10 +102564,12 @@ COPY public.sys_user (id, identifier, name, phone, avatar_id, email, born, statu
 2084	B20260307201	刘晨坤	\N	\N	\N	\N	0	STUDENT	1	\N	51	\N	\N	\N	\N	\N	\N	2026-09-11 17:58:01.923	\N	\N	\N	\N	admin	2026-09-11 17:56:38.296	admin	2026-09-11 17:56:38.296	f		\N	\N
 2022	B20260308202	周晓峰	\N	\N	\N	\N	0	STUDENT	0	\N	53	\N	\N	\N	\N	\N	\N	2026-09-11 17:58:26.551	\N	\N	\N	\N	admin	2026-09-11 17:55:06.601	admin	2026-09-11 17:55:06.601	f		\N	\N
 310	B20240101303	郭午成	\N	\N	\N	\N	0	STUDENT	0	\N	13	\N	\N	\N	\N	\N	\N	2026-09-29 19:19:30.343	\N	\N	\N	\N	admin	2026-03-02 08:55:08	admin	2026-05-06 17:23:36	f	\N	\N	\N
-26	23t	刘老师	13212342345	\N	1	1970-01-01	0	TEACHER	0	3	\N	111122	\N	\N	\N	\N	\N	2026-12-01 14:29:06.064	\N	\N	\N	\N	anonymousUser	2024-11-12 08:28:12	admin	2026-09-01 09:35:34.962	f	/img/7a213945-569e-41a1-ab93-9ca03ff80159/WX20250312-114536@2x.png	\N	10
-442	T10016	Demo	18000000000	\N	\N	\N	0	STUDENT	0	\N	11	\N	\N	\N	\N	\N	\N	2026-12-01 15:09:16.155	\N	\N	\N	\N	admin	2026-03-04 20:32:50	admin	2026-05-29 17:41:52	f		\N	\N
-137	Z20200814	李少勇	18504799201	\N	\N	\N	0	TEACHER	0	3	\N	\N	1	\N	\N	\N	\N	2026-12-01 19:09:45.993	\N	\N	\N	\N	admin	2025-08-21 07:14:26	admin	2026-06-08 21:51:44	f	\N	\N	23
-1	admin	管理员	15521089123	27	16337367219@qq.com	1988-07-03	0	ADMIN	0	3	\N	管理员	\N	\N	\N	530100	530000	2026-12-01 19:19:56.817	\N	\N	测试	\N	admin	2020-04-05 19:58:07	admin	2026-09-01 14:43:47.268	f	/img/255a6f20-7d1a-49fa-bc6f-2cf20a0f5f77/header.jpg	\N	\N
+1	admin	管理员	15521089123	27	16337367219@qq.com	1988-07-03	0	ADMIN	0	3	\N	管理员	\N	\N	\N	530100	530000	2026-12-16 15:26:36.283	\N	\N	测试	\N	admin	2020-04-05 19:58:07	admin	2026-09-01 14:43:47.268	f	/img/255a6f20-7d1a-49fa-bc6f-2cf20a0f5f77/header.jpg	\N	\N
+26	23t	刘老师	13212342345	\N	1	1970-01-01	0	TEACHER	0	3	\N	111122	\N	\N	\N	\N	\N	2026-12-18 11:32:31.789	\N	\N	\N	\N	anonymousUser	2024-11-12 08:28:12	admin	2026-09-01 09:35:34.962	f	/img/7a213945-569e-41a1-ab93-9ca03ff80159/WX20250312-114536@2x.png	\N	10
+165	B20200101101	王卫稳		\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2026-09-11 14:07:33.428	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
+442	T10016	Demo	18000000000	\N	\N	\N	0	STUDENT	0	\N	11	\N	\N	\N	\N	\N	\N	2026-12-18 14:46:38.485	\N	\N	\N	\N	admin	2026-03-04 20:32:50	T10016	2026-12-03 08:11:59.565	f		\N	\N
+137	Z20200814	李少勇	18504799201	\N	\N	\N	0	TEACHER	0	3	\N	\N	1	\N	\N	\N	\N	2026-12-18 14:49:32.354	\N	\N	\N	\N	admin	2025-08-21 07:14:26	admin	2026-06-08 21:51:44	f	\N	\N	23
+167	B20220101120	尹佳微		\N	\N	\N	0	STUDENT	0	\N	6	\N	\N	\N	\N	\N	\N	2025-12-26 10:08:30	\N	\N	\N	\N	admin	2025-09-18 15:55:05	admin	2026-03-02 18:53:56	f	\N	\N	\N
 \.
 
 
@@ -104290,7 +104459,6 @@ COPY public.sys_user_auths (id, user_id, identity_type, identifier, credential, 
 2131	1295	1	B20200304418	$2a$10$JY1rUd.nMnFaliyI7z3RPeFUgXHhTf/g0bZ4OazzhSgakG9NOXo4G	admin	2026-06-06 12:26:40	admin	2026-06-06 12:26:40	f
 2133	1296	1	B20200304419	$2a$10$0wqOqOA88wmbR02YeYkbDuNLWPuMFWRQgoES4wcbz9UlPeo9ySZPa	admin	2026-06-06 12:26:40	admin	2026-06-06 12:26:40	f
 2135	1297	1	B20200304420	$2a$10$PtI3O5LsiOGf7dpPsiGTVe.JrUWrHrl.tZyj2cpj7kSKNl9cEP60C	admin	2026-06-06 12:26:40	admin	2026-06-06 12:26:40	f
-24	26	1	23t	$2a$10$HtdDdWedRFoGHslYz3/AFOv.Fbmqq.Cu9Bklv.KqR3fHSGAYDI8Gq	anonymousUser	2024-11-12 08:28:12	anonymousUser	2024-11-12 08:28:12	f
 2137	1298	1	B20200304421	$2a$10$zgL2.dcbC00C4aTs85Dzg.CJkucyd6P7WooiNd0v5WA81XXAjHjYi	admin	2026-06-06 12:26:40	admin	2026-06-06 12:26:40	f
 2162	1311	1	Z20171188	$2a$10$k21M0zIg7ohh.n.SFPUbTuL9GXOxe46BF0u0q2DUUTEEOIm0Kj2xO	admin	2026-07-02 11:16:08.52	admin	2026-07-02 11:16:08.52	f
 2139	1299	1	B20200304422	$2a$10$u/8ms6EIrVwNK5vk10XVqefdRa6M6OIvK8nKaHpIheTBvdpP2Zr0C	admin	2026-06-06 12:26:41	admin	2026-06-06 12:26:41	f
@@ -104347,6 +104515,9 @@ COPY public.sys_user_auths (id, user_id, identity_type, identifier, credential, 
 297	310	1	B20240101303	$2a$10$RslpnOs6s1Os3/DqTd3MlOiwRF0BHJWs04eombVRt/u1r5kyR1xqG	admin	2026-03-02 08:55:08	admin	2026-03-02 08:55:08	f
 426	442	1	T10016	$2a$10$3LSpliwaYQ0XgxZ/k4dTCuYJIOz3.fIEiqSeYKrmqGGfQ6iZ5B/Jm	system	2026-03-05 17:55:58	system	2026-03-05 17:55:58	f
 1643	1051	1	Z20050715	$2a$10$4J6TRtkB5E2QL0otXGzmlunBZMKe1R4uxsoFK.bF3HheK/rANm696	admin	2026-05-28 13:55:02	admin	2026-05-28 13:55:02	f
+2984	26	2	13212342345	$2a$10$jOmiuOiXVmo3x7GDUCg4ouGtRQ6ugVfqU8nV.M97OcplSnq/a6cWW	13212342345	2026-12-03 13:15:50.807	13212342345	2026-12-03 13:15:50.807	f
+2985	442	2	18000000000	$2a$10$VrdVW2P/qnIjARiroLwlA.uRLspqk.THr3JpoV01fNTRoUE5KtpO.	18000000000	2026-12-03 13:15:52.443	18000000000	2026-12-03 13:15:52.443	f
+2999	26	1	23t	$2a$10$VrT4PJuVjiUbDzVzH.AJsezlTXylVTCnfv4zsjJiI8MyhRwHzRdRW	restore	2026-12-04 00:30:10.185627	restore	2026-12-04 00:30:10.185627	f
 \.
 
 
@@ -107505,35 +107676,35 @@ SELECT pg_catalog.setval('public.em_student_record_id_seq', 128, true);
 -- Name: em_student_test_answer_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.em_student_test_answer_id_seq', 2488, true);
+SELECT pg_catalog.setval('public.em_student_test_answer_id_seq', 2491, true);
 
 
 --
 -- Name: em_student_test_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.em_student_test_id_seq', 280, true);
+SELECT pg_catalog.setval('public.em_student_test_id_seq', 281, true);
 
 
 --
 -- Name: em_student_test_question_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.em_student_test_question_id_seq', 4803, true);
+SELECT pg_catalog.setval('public.em_student_test_question_id_seq', 4805, true);
 
 
 --
 -- Name: em_student_test_record_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.em_student_test_record_id_seq', 272, true);
+SELECT pg_catalog.setval('public.em_student_test_record_id_seq', 273, true);
 
 
 --
 -- Name: em_teaching_class_assistant_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.em_teaching_class_assistant_id_seq', 6, true);
+SELECT pg_catalog.setval('public.em_teaching_class_assistant_id_seq', 7, true);
 
 
 --
@@ -107610,7 +107781,7 @@ SELECT pg_catalog.setval('public.exam_ai_mark_progress_log_id_seq', 54, true);
 -- Name: exam_answer_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.exam_answer_id_seq', 18247, true);
+SELECT pg_catalog.setval('public.exam_answer_id_seq', 18303, true);
 
 
 --
@@ -107618,6 +107789,13 @@ SELECT pg_catalog.setval('public.exam_answer_id_seq', 18247, true);
 --
 
 SELECT pg_catalog.setval('public.exam_answer_remark_remark_id_seq', 3299, true);
+
+
+--
+-- Name: exam_answer_save_log_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.exam_answer_save_log_id_seq', 2, true);
 
 
 --
@@ -107645,7 +107823,7 @@ SELECT pg_catalog.setval('public.exam_id_seq', 290, true);
 -- Name: exam_member_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.exam_member_id_seq', 873, true);
+SELECT pg_catalog.setval('public.exam_member_id_seq', 875, true);
 
 
 --
@@ -107666,14 +107844,14 @@ SELECT pg_catalog.setval('public.exam_part_schedule_id_seq', 7, true);
 -- Name: exam_question_relation_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.exam_question_relation_id_seq', 3677, true);
+SELECT pg_catalog.setval('public.exam_question_relation_id_seq', 3678, true);
 
 
 --
 -- Name: exam_record_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.exam_record_id_seq', 1251, true);
+SELECT pg_catalog.setval('public.exam_record_id_seq', 1274, true);
 
 
 --
@@ -107729,14 +107907,14 @@ SELECT pg_catalog.setval('public.question_choices_id_seq', 1461669556782239745, 
 -- Name: question_code_file_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.question_code_file_id_seq', 3, true);
+SELECT pg_catalog.setval('public.question_code_file_id_seq', 12, true);
 
 
 --
 -- Name: question_code_testcase_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.question_code_testcase_id_seq', 4, true);
+SELECT pg_catalog.setval('public.question_code_testcase_id_seq', 16, true);
 
 
 --
@@ -107792,7 +107970,7 @@ SELECT pg_catalog.setval('public.question_material_item_id_seq', 545, true);
 -- Name: question_option_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.question_option_id_seq', 25487, true);
+SELECT pg_catalog.setval('public.question_option_id_seq', 25639, true);
 
 
 --
@@ -107806,7 +107984,7 @@ SELECT pg_catalog.setval('public.question_short_answer_id_seq', 1457696874847932
 -- Name: questions_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.questions_id_seq', 14653, true);
+SELECT pg_catalog.setval('public.questions_id_seq', 14660, true);
 
 
 --
@@ -107848,7 +108026,7 @@ SELECT pg_catalog.setval('public.sys_feedback_id_seq', 1, false);
 -- Name: sys_log_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.sys_log_id_seq', 2819, true);
+SELECT pg_catalog.setval('public.sys_log_id_seq', 3516, true);
 
 
 --
@@ -107932,14 +108110,14 @@ SELECT pg_catalog.setval('public.sys_teacher_profile_id_seq', 13, true);
 -- Name: sys_user_auths_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.sys_user_auths_id_seq', 2965, true);
+SELECT pg_catalog.setval('public.sys_user_auths_id_seq', 3005, true);
 
 
 --
 -- Name: sys_user_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.sys_user_id_seq', 2114, true);
+SELECT pg_catalog.setval('public.sys_user_id_seq', 2117, true);
 
 
 --
@@ -107953,7 +108131,7 @@ SELECT pg_catalog.setval('public.sys_user_managed_major_id_seq', 1, false);
 -- Name: sys_user_role_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.sys_user_role_id_seq', 3076, true);
+SELECT pg_catalog.setval('public.sys_user_role_id_seq', 3079, true);
 
 
 --
@@ -108546,6 +108724,14 @@ ALTER TABLE ONLY public.exam_answer
 
 ALTER TABLE ONLY public.exam_answer_remark
     ADD CONSTRAINT exam_answer_remark_pkey PRIMARY KEY (remark_id);
+
+
+--
+-- Name: exam_answer_save_log exam_answer_save_log_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.exam_answer_save_log
+    ADD CONSTRAINT exam_answer_save_log_pkey PRIMARY KEY (id);
 
 
 --
@@ -109719,6 +109905,20 @@ CREATE INDEX idx_cedg_goal ON public.em_course_examine_detail_goal USING btree (
 
 
 --
+-- Name: idx_easl_exam; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX idx_easl_exam ON public.exam_answer_save_log USING btree (exam_id, create_time DESC);
+
+
+--
+-- Name: idx_easl_record; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX idx_easl_record ON public.exam_answer_save_log USING btree (exam_record_id, create_time DESC);
+
+
+--
 -- Name: idx_exam_schedule_exam; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -110199,6 +110399,12 @@ CREATE INDEX sys_user_idx_is_deleted ON public.sys_user USING btree (is_deleted)
 --
 
 CREATE INDEX sys_user_idx_name ON public.sys_user USING btree (name);
+
+
+--
+-- Name: sys_user_idx_phone; Type: INDEX; Schema: public; Owner: postgres
+--
+
 CREATE INDEX sys_user_idx_phone ON public.sys_user USING btree (phone) WHERE (is_deleted = false);
 
 
@@ -110413,5 +110619,5 @@ CREATE UNIQUE INDEX uq_question_code_file_name ON public.question_code_file USIN
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zYe1brqqrOsuBCEv9LYG3sXCxr6CKQQ8MeSFWqhOh9gmIAWUmElhLmTlV7bfGka
+\unrestrict OoarZjcxuf9FO4xuPkNeMSOtONRZZAvTFZL0h4r0zEdgt7OoUdV8d9swGDwsCqY
 
