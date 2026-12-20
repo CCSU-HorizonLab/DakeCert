@@ -177,7 +177,7 @@ v6.0.1 起随标准版附带教师端 AI 小助手（教师工作台右侧悬浮
 OpenAI 兼容接口均可）后才能对话；未配置时面板会明确提示去配置，不影响系统其他功能。
 AI 智能批改是另一条链路，走管理员配置的默认模型，二者互不影响。
 
-组件形态：`exam-assistant-gateway`（对话网关，SSE/WS 经教师端 Nginx 同源反代，
+组件形态：`exam-assistant-gateway`（对话网关，widget 对话 SSE 经教师端 Nginx 同源反代，
 `/assistant/` 路径）+ `nanobot`（助手运行时，不对外暴露端口）。`./init.sh` 自动完成
 配置生成与身份预置；教师模型 apiKey 只落在本机 `exam-nanobot-home/` 运行态目录，
 不回传任何外部服务。
