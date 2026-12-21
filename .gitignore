@@ -14,3 +14,4 @@ profile/sub_file/
 exam-nanobot-home/*
 !exam-nanobot-home/config.sample.json
 exam-gateway-data/
+backups/
