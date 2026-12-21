@@ -110,6 +110,12 @@ for f in database/migration/*.sql; do
   docker compose exec -T postgresql psql -U "$DB_USERNAME" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q < "$f" \
     || { echo "迁移失败：$f（docker compose logs postgresql 排查后重试）"; exit 1; }
 done
+# V59 起卷面分改了 exam_question_relation 存量值，而应用的题目缓存 examination:question:*
+# 无 TTL、跨应用重启存活——不清会让旧卷面满分继续被判分/送 AI 使用。幂等、键不存在即 0。
+FLUSH_LUA="local k=redis.call('KEYS','examination:question:*'); for i=1,#k do redis.call('DEL',k[i]) end; return #k"
+if [ "$(docker compose exec -T redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning EVAL "$FLUSH_LUA" 0 2>/dev/null)" ]; then
+  say "已清理题目卷面分缓存（examination:question:*）"
+fi
 
 # ---------------------------------------------------------------- 7. Judge0
 if [ "$WITH_JUDGE0" = 1 ]; then

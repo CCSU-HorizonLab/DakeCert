@@ -3,7 +3,7 @@ name: dake
 # 镜像来自 Docker Hub；如自建镜像仓库，改 .env 的 DOCKER_NAMESPACE/IMAGE_TAG
 services:
   app:
-    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-app:${IMAGE_TAG:-6.0.1}
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-app:${IMAGE_TAG:-6.1.0}
     restart: always
     hostname: dake-app
     ports:
@@ -64,7 +64,7 @@ services:
       - dake
 
   teacher-web:
-    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-teacher-web:${IMAGE_TAG:-6.0.1}
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-teacher-web:${IMAGE_TAG:-6.1.0}
     restart: always
     hostname: dake-teacher-web
     ports:
@@ -80,7 +80,7 @@ services:
       - dake
 
   student-web:
-    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-student-web:${IMAGE_TAG:-6.0.1}
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-student-web:${IMAGE_TAG:-6.1.0}
     restart: always
     hostname: dake-student-web
     ports:
@@ -214,7 +214,7 @@ services:
   # exam-nanobot-home/ 是运行态（教师 apiKey 会写进 config.json），整目录 gitignore，
   # 只提交 config.sample.json；首次部署由 init.sh 生成 config.json 并注入密钥。
   exam-assistant-gateway:
-    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-assistant-gateway:${IMAGE_TAG:-6.0.1}
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-assistant-gateway:${IMAGE_TAG:-6.1.0}
     restart: always
     environment:
       NANOBOT_WS_URL: ws://nanobot:8765
@@ -242,7 +242,7 @@ services:
       - dake
 
   nanobot:
-    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-nanobot:${IMAGE_TAG:-6.0.1}
+    image: ${DOCKER_NAMESPACE:-ccsuhorizonlab}/dake-nanobot:${IMAGE_TAG:-6.1.0}
     restart: always
     # 启动先装 dk_agent 工具包 wheel 再交回官方 entrypoint（降权 + 引导初始化）
     entrypoint: ["/bin/sh", "-c",
