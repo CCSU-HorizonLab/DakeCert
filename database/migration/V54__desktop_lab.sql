@@ -66,14 +66,19 @@ COMMENT ON TABLE lab_image IS '实验环境镜像注册表：契约=端口8080/�
 -- 种子：三档契约镜像登记（镜像本体构建见 docker/lab-host/README.md）。
 -- 三档镜像均有构建文件；未 build 的机器上选题会在 ensure 容器时报「镜像不存在」，
 -- 可临时置 enabled=false 隐藏。
+-- v6.1.0 起镜像名统一 ccsuhorizonlab/ 前缀（存量裸名行由 V61 改名）；本脚本每次升级都重跑，
+-- NOT EXISTS 须同时认裸名旧键——否则老库在 V54 补种前缀行、V61 再把裸名行改成前缀名就撞唯一索引。
 INSERT INTO lab_image (image, name, default_cpu, default_mem_mb, description, enabled, sort, creator)
 SELECT v.image, v.name, v.dcpu, v.dmem, v.descr, v.en, v.srt, 'migration'
 FROM (VALUES
-    ('lab-env-term:1.0',    '终端环境',   1, 512,  'ttyd + tmux + 工具链（P1 首发档）', true,  1),
-    ('lab-env-code:1.0',    'VSCode 环境', 1, 1024, 'code-server 浏览器 IDE（P2，基于 term 档叠加）', true,  2),
-    ('lab-env-desktop:1.0', '桌面环境',   1, 2048, 'webtop debian-xfce GUI 桌面（P2）', true,  3)
+    ('ccsuhorizonlab/lab-env-term:1.0',    '终端环境',   1, 512,  'ttyd + tmux + 工具链（P1 首发档）', true,  1),
+    ('ccsuhorizonlab/lab-env-code:1.0',    'VSCode 环境', 1, 1024, 'code-server 浏览器 IDE（P2，基于 term 档叠加）', true,  2),
+    ('ccsuhorizonlab/lab-env-desktop:1.0', '桌面环境',   1, 2048, 'webtop debian-xfce GUI 桌面（P2）', true,  3)
 ) AS v(image, name, dcpu, dmem, descr, en, srt)
-WHERE NOT EXISTS (SELECT 1 FROM lab_image li WHERE li.image = v.image AND li.is_deleted = false);
+WHERE NOT EXISTS (
+    SELECT 1 FROM lab_image li
+    WHERE li.is_deleted = false AND li.image IN (v.image, replace(v.image, 'ccsuhorizonlab/', ''))
+);
 
 -- 管理端菜单：实验环境镜像（挂在题库管理同级，父 28）+ role_admin 授权
 -- 列必须写全：is_deleted/sort 可空无默认，NULL 会被逻辑删除过滤、令 comparingInt 排序 NPE
