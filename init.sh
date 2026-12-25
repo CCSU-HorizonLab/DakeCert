@@ -40,6 +40,7 @@ fill_pw() { # $1=变量名
 }
 fill_pw DB_PASSWORD
 fill_pw REDIS_PASSWORD
+fill_pw JUDGE0_REDIS_PASSWORD
 fill_pw MINIO_ROOT_PASSWORD
 fill_pw NANOBOT_WEB_TOKEN
 if [ -z "${TOKEN_SIGN_KEY}" ]; then
